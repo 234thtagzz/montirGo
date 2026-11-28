@@ -29,8 +29,14 @@ export interface ThemeColors {
   readonly textPrimary: string;
   readonly textSecondary: string;
   readonly textMuted: string;
+  readonly textBrand: string;
   readonly textInverse: string;
   readonly textInverseMuted: string;
+
+  readonly brandSurfaceSubtle: string;
+  readonly brandBorderSubtle: string;
+  readonly brandWordmarkMain: string;
+  readonly brandWordmarkAccent: string;
 
   readonly actionPrimaryBg: string;
   readonly actionPrimaryAltBg: string;
@@ -53,6 +59,9 @@ export interface ThemeColors {
   readonly borderDefault: string;
   readonly borderInput: string;
   readonly borderFocus: string;
+  readonly dividerHairline: string;
+  readonly floatingControlBg: string;
+  readonly floatingControlBorder: string;
 
   readonly statusSuccessFg: string;
   readonly statusSuccessBg: string;
@@ -95,13 +104,19 @@ const LIGHT_COLORS: ThemeColors = {
   textPrimary: Palette.slate[900],
   textSecondary: Palette.slate[600],
   textMuted: Palette.slate[500],
+  textBrand: Palette.sky[700],
   textInverse: Palette.white,
   textInverseMuted: Palette.slate[300],
 
-  actionPrimaryBg: Palette.slate[900],
-  actionPrimaryAltBg: Palette.blue[900],
+  brandSurfaceSubtle: Palette.sky[100],
+  brandBorderSubtle: Palette.sky[200],
+  brandWordmarkMain: Palette.navy[900],
+  brandWordmarkAccent: Palette.sky[600],
+
+  actionPrimaryBg: Palette.sky[600],
+  actionPrimaryAltBg: Palette.sky[700],
   actionPrimaryFg: Palette.white,
-  actionPrimaryPressed: Palette.slate[800],
+  actionPrimaryPressed: Palette.sky[700],
   actionEmergencyBg: Palette.orange[700],
   actionEmergencyFg: Palette.white,
   actionEmergencyPressed: Palette.orange[800],
@@ -118,7 +133,10 @@ const LIGHT_COLORS: ThemeColors = {
   borderSubtle: Palette.slate[200],
   borderDefault: Palette.slate[300],
   borderInput: Palette.slate[450],
-  borderFocus: Palette.blue[900],
+  borderFocus: Palette.sky[600],
+  dividerHairline: Palette.slate[200],
+  floatingControlBg: Palette.white,
+  floatingControlBorder: Palette.slate[200],
 
   statusSuccessFg: Palette.emerald[700],
   statusSuccessBg: Palette.emerald[50],
@@ -129,9 +147,9 @@ const LIGHT_COLORS: ThemeColors = {
   statusDangerFg: Palette.red[700],
   statusDangerBg: Palette.red[50],
   statusDangerBorder: Palette.red[200],
-  statusInfoFg: Palette.blue[900],
-  statusInfoBg: Palette.blue[50],
-  statusInfoBorder: Palette.blue[200],
+  statusInfoFg: Palette.sky[700],
+  statusInfoBg: Palette.sky[50],
+  statusInfoBorder: Palette.sky[200],
   statusNeutralFg: Palette.slate[700],
   statusNeutralBg: Palette.slate[100],
   statusNeutralBorder: Palette.slate[300],
@@ -144,8 +162,8 @@ const LIGHT_COLORS: ThemeColors = {
   overlayScrim: Palette.scrim.light,
   tabBarBg: Palette.white,
   tabBarBorder: Palette.slate[200],
-  tabActive: Palette.blue[900],
-  tabActiveBg: Palette.blue[50],
+  tabActive: Palette.sky[600],
+  tabActiveBg: Palette.sky[100],
   tabInactive: Palette.slate[500],
   shadowColor: Palette.shadow.light,
   transparent: Palette.transparent,
@@ -161,13 +179,19 @@ const DARK_COLORS: ThemeColors = {
   textPrimary: Palette.slate[50],
   textSecondary: Palette.slate[300],
   textMuted: Palette.slate[400],
+  textBrand: Palette.sky[400],
   textInverse: Palette.slate[950],
   textInverseMuted: Palette.slate[600],
 
-  actionPrimaryBg: Palette.blue[400],
-  actionPrimaryAltBg: Palette.blue[400],
+  brandSurfaceSubtle: Palette.sky[950],
+  brandBorderSubtle: Palette.sky[800],
+  brandWordmarkMain: Palette.slate[50],
+  brandWordmarkAccent: Palette.sky[400],
+
+  actionPrimaryBg: Palette.sky[400],
+  actionPrimaryAltBg: Palette.sky[400],
   actionPrimaryFg: Palette.slate[950],
-  actionPrimaryPressed: Palette.blue[500],
+  actionPrimaryPressed: Palette.sky[500],
   actionEmergencyBg: Palette.orange[400],
   actionEmergencyFg: Palette.slate[950],
   actionEmergencyPressed: Palette.orange[500],
@@ -184,7 +208,10 @@ const DARK_COLORS: ThemeColors = {
   borderSubtle: Palette.slate[800],
   borderDefault: Palette.slate[700],
   borderInput: Palette.slate[500],
-  borderFocus: Palette.blue[400],
+  borderFocus: Palette.sky[400],
+  dividerHairline: Palette.slate[800],
+  floatingControlBg: Palette.slate[800],
+  floatingControlBorder: Palette.slate[700],
 
   statusSuccessFg: Palette.emerald[400],
   statusSuccessBg: Palette.emerald[950],
@@ -195,9 +222,9 @@ const DARK_COLORS: ThemeColors = {
   statusDangerFg: Palette.red[400],
   statusDangerBg: Palette.red[950],
   statusDangerBorder: Palette.red[900],
-  statusInfoFg: Palette.blue[400],
-  statusInfoBg: Palette.blue[950],
-  statusInfoBorder: Palette.blue[800],
+  statusInfoFg: Palette.sky[400],
+  statusInfoBg: Palette.sky[950],
+  statusInfoBorder: Palette.sky[800],
   statusNeutralFg: Palette.slate[300],
   statusNeutralBg: Palette.slate[800],
   statusNeutralBorder: Palette.slate[700],
@@ -210,8 +237,8 @@ const DARK_COLORS: ThemeColors = {
   overlayScrim: Palette.scrim.dark,
   tabBarBg: Palette.darkSurface,
   tabBarBorder: Palette.slate[800],
-  tabActive: Palette.blue[400],
-  tabActiveBg: Palette.blue[950],
+  tabActive: Palette.sky[400],
+  tabActiveBg: Palette.sky[950],
   tabInactive: Palette.slate[400],
   shadowColor: Palette.shadow.dark,
   transparent: Palette.transparent,
@@ -311,7 +338,10 @@ function buildComponents(colors: ThemeColors) {
   } as const;
 }
 
-function buildElevation(mode: ThemeMode, shadowColor: string): Record<'none' | 'card' | 'sheet', ViewStyle> {
+function buildElevation(
+  mode: ThemeMode,
+  shadowColor: string,
+): Record<'none' | 'card' | 'floating' | 'sheet', ViewStyle> {
   if (mode === 'dark') {
     return {
       none: {},
@@ -321,6 +351,13 @@ function buildElevation(mode: ThemeMode, shadowColor: string): Record<'none' | '
         shadowOpacity: 0,
         shadowRadius: 0,
         elevation: 0,
+      },
+      floating: {
+        shadowColor,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.4,
+        shadowRadius: 14,
+        elevation: 6,
       },
       sheet: {
         shadowColor,
@@ -341,6 +378,13 @@ function buildElevation(mode: ThemeMode, shadowColor: string): Record<'none' | '
       shadowRadius: 12,
       elevation: 3,
     },
+    floating: {
+      shadowColor,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.14,
+      shadowRadius: 16,
+      elevation: 6,
+    },
     sheet: {
       shadowColor,
       shadowOffset: { width: 0, height: -6 },
@@ -360,7 +404,7 @@ export const BootTokens = {
   track: Palette.overlayTrackLight,
   text: Palette.white,
   textMuted: Palette.slate[300],
-  accent: Palette.blue[400],
+  accent: Palette.sky[400],
   emergency: Palette.orange[400],
   glowBlueStart: Palette.overlayBlueGlow,
   glowBlueEnd: Palette.overlayBlueClear,
@@ -368,7 +412,7 @@ export const BootTokens = {
   glowOrangeEnd: Palette.overlayOrangeClear,
   vignetteStart: Palette.overlayVignetteStart,
   vignetteEnd: Palette.overlayVignetteEnd,
-  logoTileBg: Palette.slate[50],
+  logoTileBg: Palette.white,
   shadow: Palette.black,
 } as const;
 
@@ -378,7 +422,7 @@ export interface AppTheme {
   readonly colors: ThemeColors;
   readonly tones: Record<SemanticTone, ToneTokens>;
   readonly components: ReturnType<typeof buildComponents>;
-  readonly elevation: Record<'none' | 'card' | 'sheet', ViewStyle>;
+  readonly elevation: Record<'none' | 'card' | 'floating' | 'sheet', ViewStyle>;
   readonly avatar: {
     readonly palette: readonly string[];
     readonly textColor: string;

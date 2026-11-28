@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter, useSegments, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
+
+export type ScreenHeaderVariant = 'canvas' | 'surface' | 'transparent';
 
 interface ScreenHeaderProps {
   title: string;
@@ -13,18 +15,24 @@ interface ScreenHeaderProps {
   showBack?: boolean;
   /** Tujuan cadangan saat riwayat navigasi kosong (deep-link / cold start). */
   fallbackHref?: Href;
+  /** Latar belakang header (`canvas` default, `surface` untuk halaman detail penuh, `transparent` di atas hero). */
+  variant?: ScreenHeaderVariant;
+  /** Garis pemisah tipis di bawah header. */
+  showDivider?: boolean;
   right?: ReactNode;
 }
 
 /**
- * Header layar pendalaman dengan fallback route sadar-role (client / mechanic / auth)
- * ketika dibuka langsung melalui deep link.
+ * Header layar pendalaman bergaya native mobile (tanpa kotak border berat)
+ * dengan fallback route sadar-role ketika dibuka langsung melalui deep link.
  */
 export function ScreenHeader({
   title,
   subtitle,
   showBack = true,
   fallbackHref,
+  variant = 'canvas',
+  showDivider = false,
   right,
 }: ScreenHeaderProps) {
   const { theme } = useAppTheme();
@@ -55,7 +63,15 @@ export function ScreenHeader({
   };
 
   return (
-    <View style={[styles.header, { paddingTop: insets.top + theme.spacing.sm }]}>
+    <View
+      style={[
+        styles.header,
+        variant === 'surface' && styles.headerSurface,
+        variant === 'transparent' && styles.headerTransparent,
+        showDivider && styles.headerDivider,
+        { paddingTop: insets.top + theme.spacing.sm },
+      ]}
+    >
       <View style={styles.row}>
         {showBack ? (
           <Pressable
@@ -63,9 +79,9 @@ export function ScreenHeader({
             accessibilityLabel="Kembali"
             hitSlop={4}
             onPress={handleBack}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.back, pressed && styles.backPressed]}
           >
-            <Ionicons name="arrow-back" size={20} color={theme.colors.textPrimary} />
+            <Ionicons name="arrow-back" size={22} color={theme.colors.textPrimary} />
           </Pressable>
         ) : null}
 
@@ -92,21 +108,31 @@ const createStyles = (theme: AppTheme) => ({
     paddingHorizontal: theme.spacing.screenPadding,
     paddingBottom: theme.spacing.md,
   },
+  headerSurface: {
+    backgroundColor: theme.colors.bgSurface,
+  },
+  headerTransparent: {
+    backgroundColor: theme.colors.transparent,
+  },
+  headerDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.dividerHairline,
+  },
   row: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   back: {
     width: theme.touchTarget.min,
     height: theme.touchTarget.min,
-    borderRadius: theme.radii.sm,
-    borderCurve: theme.components.card.borderCurve,
-    backgroundColor: theme.colors.bgSurface,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    marginLeft: -theme.spacing.sm,
+    borderRadius: theme.radii.pill,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
+  },
+  backPressed: {
+    backgroundColor: theme.colors.bgSurfaceSubtle,
   },
   titleBox: {
     flex: 1,
@@ -117,8 +143,5 @@ const createStyles = (theme: AppTheme) => ({
   right: {
     minWidth: theme.touchTarget.min,
     alignItems: 'flex-end' as const,
-  },
-  pressed: {
-    opacity: 0.65,
   },
 });

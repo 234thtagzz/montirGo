@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B6BFF",
+        "backgroundColor": "#0284C7",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -25,7 +25,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B6BFF",
+          "backgroundColor": "#0284C7",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 112,
           "resizeMode": "contain"
@@ -35,7 +35,7 @@
       [
         "expo-notifications",
         {
-          "color": "#0B74E5",
+          "color": "#0284C7",
           "defaultChannel": "requests",
           "sounds": [
             "./assets/sounds/montirgo_alert.mp3",

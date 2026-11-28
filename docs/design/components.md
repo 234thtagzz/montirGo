@@ -16,8 +16,22 @@ Pembungkus `RNText` yang mengikat skala `Typography` (`Plus Jakarta Sans` terpet
 - **Props**: `variant?: TypographyVariant` (default `'body'`), `tone?: 'primary' | 'secondary' | 'muted' | 'inverse' | 'inverseMuted' | SemanticTone`, `tabular?: boolean`, `align?: 'left' | 'center' | 'right'`.
 
 ### `ScreenHeader` (`src/components/ui/screen-header.tsx`)
-Header layar pendalaman dengan tombol kembali `48x48` dan fallback navigasi sadar-role (`useSegments()` + optional `fallbackHref`).
-- Jika `router.canGoBack()` bernilai `false` (mis. dibuka lewat deep link notifikasi), tombol kembali otomatis mengarah ke `fallbackHref`, lalu ke root role aktif (`/(mechanic)/(tabs)`, `/(auth)/login`, atau `/(client)/(tabs)`).
+Header layar pendalaman bergaya native mobile (tombol kembali melingkar `48x48` tanpa border kotak berat) dengan fallback navigasi sadar-role (`useSegments()` + optional `fallbackHref`), serta props `variant?: 'canvas' | 'surface' | 'transparent'` dan `showDivider?: boolean`.
+
+### `ListRow` & `HairlineDivider` (`src/components/ui/list-row.tsx`)
+Baris daftar datar (`minHeight: 56`) dan garis pemisah tipis (`StyleSheet.hairlineWidth`) untuk menggantikan pola kotak ber-border berulang. Mendukung `icon`, `customIcon`, `leading`, `trailing`, `value` (`valueTabular`), `selected` (sorotan `brandSurfaceSubtle`), dan `showDivider`.
+
+### `StickyFooter` (`src/components/ui/sticky-footer.tsx`)
+Wadah aksi bawah tetap di *thumb-zone* dengan `useSafeAreaInsets().bottom`, slot `summary` opsional di atas tombol, dan garis pemisah atas tipis.
+
+### `FloatingMapControls`, `FloatingMapButton` & `FloatingMapPill` (`src/components/ui/floating-map-controls.tsx`)
+Primitif kontrol mengambang di atas peta full-screen (`pointerEvents="box-none"`): tombol bulat `48x48` (Back, Re-center GPS, Notifikasi) dan pil mengambang (lokasi, saldo, bantuan CS).
+
+### `BrandLogo` (`src/components/ui/brand-logo.tsx`)
+Logo resmi MontirGo (`variant: 'mark' | 'wordmark' | 'full'`, `size: 'sm' | 'md' | 'lg' | 'xl'`, `layout: 'horizontal' | 'vertical'`, `tone: 'auto' | 'light'`, plus `showTagline`).
+
+### `CustomIcon` (`src/components/ui/custom-icon.tsx`)
+Registri terpusat berbasis `expo-image` untuk seluruh 15 custom icon Soft 2.5D MontirGo (`assets/icons/{services,tiers,map,features}/`), mendukung `badge?: 'none' | 'squircle' | 'circle'` dan `badgeTone`.
 
 ### `SectionHeader` (`src/components/ui/section-header.tsx`)
 Judul bagian dengan `eyebrow` (`overline` 11px) dan tombol aksi `>= 48px` tinggi sentuh.
@@ -31,11 +45,12 @@ Pemilih tema 3 arah (`Ikuti Sistem` / `Terang` / `Gelap`) yang terhubung langsun
 
 ### `Button` (`src/components/ui/button.tsx`)
 - **Variants**:
-  - `'primary'` (`#0F172A` Light / `#60A5FA` Dark)
-  - `'emergency'` (`#C2410C` Light / `#FB923C` Dark — khusus CTA darurat)
+  - `'primary'` (`#0275C2` Light / `#38BDF8` Dark — Sky Blue WCAG AA)
+  - `'emergency'` (`#C2410C` Light / `#FB923C` Dark — khusus badge/CTA darurat)
   - `'secondary'`, `'ghost'`, `'danger'`, `'dangerSubtle'`, `'whatsapp'`
   - Alias kompatibilitas sementara: `'ink'` -> `'primary'`, `'volt'` -> `'emergency'`
 - **Sizes**: `'cta'` (`56px`), `'md'` (`50px`), `'compact'` (`48px`, atau prop `compact`).
+- **Shapes & Icons**: `shape?: 'rounded' | 'pill'` (kapsul penuh ala Grab/Welcome), `icon`, `trailingIcon`, `fullWidth`.
 
 ### `TextField` (`src/components/ui/text-field.tsx`)
 Input teks dengan border `>= 3:1`, focus ring, dan validasi inline pasca-blur / submit.
@@ -68,6 +83,9 @@ Banner non-blocking di bawah safe-area atas dengan animasi Reanimated (`useReduc
 
 ### `BottomSheet` (`src/components/ui/bottom-sheet.tsx`)
 Panel bawah Reanimated + RNGH v3 di dalam `<Modal transparent statusBarTranslucent>` dengan `GestureHandlerRootView` tersendiri (wajib di Android agar gestur berjalan di atas window Modal). Mendukung swipe-down dismiss, tap backdrop, dan tombol Back Android.
+
+### `DraggableSheet` (`src/components/ui/draggable-sheet.tsx`)
+Panel bawah persisten (*non-modal*, tanpa scrim gelap) dengan multi-snap (`snapPoints`, mis. `['28%', '55%', '85%']`) berbasis Reanimated + RNGH v3 agar melayang mulus di atas peta full-screen sementara peta tetap interaktif. Mendukung `header`, `footer`, `scrollable`, `useReducedMotion()`, dan `accessibilityActions` (`expand`/`collapse`).
 
 ### `ConfirmSheet` (`src/components/ui/confirm-sheet.tsx`)
 Sheet konfirmasi di atas `BottomSheet` untuk aksi finansial dan pembatalan.

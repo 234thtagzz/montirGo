@@ -32,8 +32,8 @@ export default function MechanicTabsLayout() {
             <TabIcon
               focused={focused}
               color={iconColor(color, theme.colors.tabInactive)}
-              name="grid-outline"
-              focusedName="grid"
+              name="home-outline"
+              focusedName="home"
             />
           ),
         }}
@@ -48,20 +48,6 @@ export default function MechanicTabsLayout() {
               color={iconColor(color, theme.colors.tabInactive)}
               name="flash-outline"
               focusedName="flash"
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="ai-assistant"
-        options={{
-          title: 'AI Asisten',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              focused={focused}
-              color={iconColor(color, theme.colors.tabInactive)}
-              name="git-compare-outline"
-              focusedName="git-compare"
             />
           ),
         }}

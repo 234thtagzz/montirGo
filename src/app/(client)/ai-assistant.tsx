@@ -5,7 +5,7 @@ import type { AssistantVehicleOption } from '@/features/ai-assistant/constants';
 import { listMyVehicles } from '@/features/client/service';
 
 /**
- * Chat AI sisi client: diagnosis ringan + tanya harga sparepart.
+ * Chat AI sisi client (stack screen dibuka lewat shortcut "Tanya AI" di Beranda).
  * Kendaraan dari Garasi dipakai sebagai konteks agar rentang harga lebih tepat.
  */
 export default function ClientAIAssistantScreen() {
@@ -38,5 +38,5 @@ export default function ClientAIAssistantScreen() {
     }, []),
   );
 
-  return <AssistantChat persona="client" vehicles={vehicles} />;
+  return <AssistantChat persona="client" vehicles={vehicles} showBack />;
 }

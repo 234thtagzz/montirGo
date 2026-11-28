@@ -48,18 +48,21 @@ function ExampleCard() {
 | `bgCanvas` | `#F8FAFC` | Latar halaman utama | — |
 | `bgSurface` | `#FFFFFF` | Latar kartu / input / tab bar | — |
 | `bgSurfaceSubtle` | `#F1F5F9` | Latar sekunder / segmented track | — |
+| `brandSurfaceSubtle` | `#E0F2FE` | Sorotan kartu terpilih & wadah ikon | — |
 | `textPrimary` | `#0F172A` | di atas `bgSurface` (`#FFFFFF`) | **17.85:1** |
 | `textSecondary` | `#475569` | di atas `bgSurface` (`#FFFFFF`) | **7.58:1** |
 | `textMuted` | `#64748B` | di atas `bgSurface` / `bgCanvas` | **4.76:1 / 4.55:1** |
-| `actionPrimaryBg` / `Fg` | `#0F172A` / `#FFFFFF` | Tombol utama | **17.85:1** |
-| `actionPrimaryAltBg` / `Fg` | `#1E3A8A` / `#FFFFFF` | Aksi primer biru trust | **10.36:1** |
-| `actionEmergencyBg` / `Fg` | `#C2410C` / `#FFFFFF` | CTA darurat (Order / Derek) | **5.18:1** |
+| `textBrand` | `#0369A1` | di atas `bgSurface` / `brandSurfaceSubtle` | **5.93:1 / 5.23:1** |
+| `actionPrimaryBg` / `Fg` | `#0275C2` / `#FFFFFF` | Tombol utama Sky Blue | **4.85:1** |
+| `actionPrimaryPressed` / `Fg` | `#0369A1` / `#FFFFFF` | State tekan tombol utama | **5.93:1** |
+| `actionPrimaryAltBg` / `Fg` | `#0369A1` / `#FFFFFF` | Aksi primer biru mendalam | **5.93:1** |
+| `actionEmergencyBg` / `Fg` | `#C2410C` / `#FFFFFF` | Badge & indikator darurat | **5.18:1** |
 | `whatsappBg` / `Fg` | `#15803D` / `#FFFFFF` | Tombol hubungi WhatsApp | **5.02:1** |
 | `borderInput` | `#74849A` | di atas `bgSurface` / `bgCanvas` | **3.81:1 / 3.64:1** (>= 3:1 UI) |
 | `statusSuccessFg` / `Bg` | `#047857` / `#ECFDF5` | Lunas / Terverifikasi / SIAGA | **5.21:1** |
 | `statusWarningFg` / `Bg` | `#B45309` / `#FFFBEB` | Menunggu / Tunggakan | **4.84:1** |
 | `statusDangerFg` / `Bg` | `#B91C1C` / `#FEF2F2` | Batal / Gagal / Error | **5.91:1** |
-| `statusInfoFg` / `Bg` | `#1E3A8A` / `#EFF6FF` | Menuju lokasi / Info | **9.52:1** |
+| `statusInfoFg` / `Bg` | `#0369A1` / `#F0F9FF` | Menuju lokasi / Info Sky Blue | **5.63:1** |
 
 ### Dark Mode (`darkTheme`)
 
@@ -68,17 +71,20 @@ function ExampleCard() {
 | `bgCanvas` | `#0B1120` | Latar halaman utama | — |
 | `bgSurface` | `#111827` | Latar kartu / tab bar / sheet | — |
 | `bgSurfaceSubtle` | `#1E293B` | Latar kartu sekunder | — |
+| `brandSurfaceSubtle` | `#0C2A44` | Sorotan kartu terpilih & wadah ikon | — |
 | `textPrimary` | `#F8FAFC` | di atas `bgCanvas` (`#0B1120`) | **18.00:1** |
 | `textSecondary` | `#CBD5E1` | di atas `bgSurface` (`#111827`) | **11.95:1** |
 | `textMuted` | `#94A3B8` | di atas `bgSurface` / `bgSurfaceSubtle` | **6.92:1 / 5.71:1** |
-| `actionPrimaryBg` / `Fg` | `#60A5FA` / `#0B1120` | Tombol utama mode gelap | **7.41:1** |
-| `actionEmergencyBg` / `Fg` | `#FB923C` / `#0B1120` | CTA darurat mode gelap | **8.32:1** |
+| `textBrand` | `#38BDF8` | di atas `bgSurface` / `brandSurfaceSubtle` | **8.37:1 / 6.51:1** |
+| `actionPrimaryBg` / `Fg` | `#38BDF8` / `#0B1120` | Tombol utama Sky Blue mode gelap | **8.82:1** |
+| `actionPrimaryPressed` / `Fg` | `#0EA5E9` / `#0B1120` | State tekan tombol utama gelap | **6.92:1** |
+| `actionEmergencyBg` / `Fg` | `#FB923C` / `#0B1120` | Badge & indikator darurat gelap | **8.32:1** |
 | `whatsappBg` / `Fg` | `#4ADE80` / `#0B1120` | Tombol WhatsApp mode gelap | **10.81:1** |
 | `borderInput` | `#64748B` | di atas `bgSurface` (`#111827`) | **3.73:1** (>= 3:1 UI) |
 | `statusSuccessFg` / `Bg` | `#34D399` / `#064E3B` | Status sukses | **5.06:1** |
 | `statusWarningFg` / `Bg` | `#FBBF24` / `#451A03` | Status menunggu / peringatan | **8.97:1** |
 | `statusDangerFg` / `Bg` | `#F87171` / `#450A0A` | Status gagal / batal | **5.84:1** |
-| `statusInfoFg` / `Bg` | `#60A5FA` / `#172554` | Status informasi / aktif | **5.78:1** |
+| `statusInfoFg` / `Bg` | `#38BDF8` / `#0C2A44` | Status informasi / aktif Sky Blue | **6.51:1** |
 
 ---
 

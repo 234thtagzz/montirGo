@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CustomIcon } from '@/components/ui/custom-icon';
 import { Ionicons } from '@/components/ui/icon';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -330,6 +331,22 @@ export default function ClientHomeScreen() {
           ) : null}
         </View>
       </ScrollView>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Buka Tanya AI"
+        onPress={() => router.push('/(client)/ai-assistant')}
+        style={({ pressed }) => [
+          styles.aiFab,
+          theme.elevation.floating,
+          pressed && styles.pressed,
+        ]}
+      >
+        <CustomIcon name="ai-assistant" size={26} />
+        <AppText variant="label" tone="primary">
+          Tanya AI
+        </AppText>
+      </Pressable>
     </View>
   );
 }
@@ -374,7 +391,22 @@ const createStyles = (theme: AppTheme) => ({
   },
   scroll: { flex: 1 },
   content: {
-    paddingBottom: theme.spacing.xxxl,
+    paddingBottom: theme.spacing.huge + theme.spacing.xxxl,
+  },
+  aiFab: {
+    position: 'absolute' as const,
+    right: theme.spacing.lg,
+    bottom: theme.spacing.lg,
+    minHeight: theme.touchTarget.min,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.floatingControlBg,
+    borderWidth: 1,
+    borderColor: theme.colors.brandBorderSubtle,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
   },
   body: {
     paddingHorizontal: theme.spacing.screenPadding,

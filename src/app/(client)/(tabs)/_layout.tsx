@@ -32,8 +32,8 @@ export default function ClientTabsLayout() {
             <TabIcon
               focused={focused}
               color={iconColor(color, theme.colors.tabInactive)}
-              name="grid-outline"
-              focusedName="grid"
+              name="home-outline"
+              focusedName="home"
             />
           ),
         }}
@@ -62,20 +62,6 @@ export default function ClientTabsLayout() {
               color={iconColor(color, theme.colors.tabInactive)}
               name="car-sport-outline"
               focusedName="car-sport"
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="ai-assistant"
-        options={{
-          title: 'Tanya AI',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              focused={focused}
-              color={iconColor(color, theme.colors.tabInactive)}
-              name="sparkles-outline"
-              focusedName="sparkles"
             />
           ),
         }}

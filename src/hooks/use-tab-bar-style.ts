@@ -1,17 +1,18 @@
+import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/theme';
 
 /** Tinggi area ikon + label tab (tanpa inset sistem). */
-const CONTENT_HEIGHT = 60;
+const CONTENT_HEIGHT = 62;
 /**
  * Jarak minimum dari tepi bawah untuk perangkat yang tidak melaporkan inset
  * (mis. navigasi tombol fisik). Mencegah tab bar menempel di tepi layar.
  */
 const MIN_BOTTOM_INSET = 8;
-const TOP_PADDING = 7;
+const TOP_PADDING = 8;
 
 /**
- * Gaya tab bar bawah yang mengikuti safe-area perangkat dan tema aktif (Light/Dark).
+ * Gaya tab bar bawah 4-tab yang mengikuti safe-area perangkat dan tema aktif (Light/Dark).
  */
 export function useTabBarStyle() {
   const insets = useSafeAreaInsets();
@@ -23,7 +24,8 @@ export function useTabBarStyle() {
     paddingTop: TOP_PADDING,
     paddingBottom: bottomInset,
     backgroundColor: theme.colors.tabBarBg,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.tabBarBorder,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.dividerHairline,
+    elevation: 0,
   };
 }

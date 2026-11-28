@@ -19,6 +19,22 @@ export const Palette = {
     950: '#0B1120',
   },
   darkSurface: '#111827',
+  navy: {
+    900: '#1B355B',
+  },
+  sky: {
+    50: '#F0F9FF',
+    100: '#E0F2FE',
+    200: '#BAE6FD',
+    300: '#7DD3FC',
+    400: '#38BDF8',
+    500: '#0EA5E9',
+    600: '#0275C2',
+    700: '#0369A1',
+    800: '#075985',
+    900: '#0C4A6E',
+    950: '#0C2A44',
+  },
   blue: {
     50: '#EFF6FF',
     100: '#DBEAFE',
@@ -90,7 +106,7 @@ export const Palette = {
   overlayBorderLight: 'rgba(255, 255, 255, 0.16)',
   overlaySubtleLight: 'rgba(255, 255, 255, 0.08)',
   overlayTrackLight: 'rgba(255, 255, 255, 0.14)',
-  overlayBlueGlow: 'rgba(96, 165, 250, 0.24)',
+  overlayBlueGlow: 'rgba(56, 189, 248, 0.24)',
   overlayBlueClear: 'rgba(11, 17, 32, 0)',
   overlayOrangeGlow: 'rgba(251, 146, 60, 0.16)',
   overlayOrangeClear: 'rgba(251, 146, 60, 0)',
@@ -100,7 +116,7 @@ export const Palette = {
 
 /** Semua pasangan avatar terverifikasi >= 5.0:1 terhadap teks `#FFFFFF`. */
 export const AvatarPaletteLight = [
-  Palette.blue[900],
+  Palette.sky[700],
   Palette.emerald[700],
   Palette.amber[700],
   Palette.indigo[700],
@@ -110,7 +126,7 @@ export const AvatarPaletteLight = [
 
 /** Semua pasangan avatar terverifikasi >= 7.0:1 terhadap teks `#0B1120`. */
 export const AvatarPaletteDark = [
-  Palette.blue[400],
+  Palette.sky[400],
   Palette.emerald[400],
   Palette.amber[400],
   Palette.indigo[400],

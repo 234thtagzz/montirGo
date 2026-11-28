@@ -355,6 +355,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: Radii.sheet,
     overflow: 'hidden',
+    padding: Spacing.sm,
   },
   logoImage: { width: '100%', height: '100%' },
   chip: {

@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Chip } from '@/components/ui/chip';
 import { Ionicons } from '@/components/ui/icon';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -35,6 +36,7 @@ interface AssistantChatProps {
   persona: AssistantPersona;
   requestId?: string;
   vehicles?: AssistantVehicleOption[];
+  showBack?: boolean;
 }
 
 const EMPTY_THREADS: Record<AssistantMode, ChatMessage[]> = {
@@ -49,9 +51,11 @@ export function AssistantChat({
   persona,
   requestId,
   vehicles,
+  showBack = true,
 }: AssistantChatProps) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const [mode, setMode] = useState<AssistantMode>('diagnose');
@@ -133,7 +137,8 @@ export function AssistantChat({
       <ScreenHeader
         title="AI Asisten"
         subtitle={getAssistantSubtitle(persona)}
-        showBack={false}
+        showBack={showBack}
+        showDivider
       />
 
       <View style={styles.segmentWrap}>
@@ -296,7 +301,12 @@ export function AssistantChat({
           </AppText>
         </View>
 
-        <View style={styles.inputRow}>
+        <View
+          style={[
+            styles.inputRow,
+            { paddingBottom: Math.max(insets.bottom, theme.spacing.md) },
+          ]}
+        >
           <TextInput
             value={input}
             onChangeText={setInput}

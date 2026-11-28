@@ -20,13 +20,18 @@ export type ButtonVariant =
   | 'volt';
 
 export type ButtonSize = 'cta' | 'md' | 'compact';
+export type ButtonShape = 'rounded' | 'pill';
 
 export interface ButtonProps {
   label: string;
   onPress?: () => void;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** `'pill'` menghasilkan sudut kapsul penuh ala Grab/Welcome CTA. */
+  shape?: ButtonShape;
   icon?: IconName;
+  trailingIcon?: IconName;
+  fullWidth?: boolean;
   loading?: boolean;
   disabled?: boolean;
   /** Kompatibilitas mundur; setara dengan `size="compact"`. */
@@ -110,7 +115,10 @@ export function Button({
   onPress,
   variant = 'primary',
   size = 'md',
+  shape = 'rounded',
   icon,
+  trailingIcon,
+  fullWidth = false,
   loading = false,
   disabled = false,
   compact = false,
@@ -121,6 +129,7 @@ export function Button({
   const resolvedSize: ButtonSize = compact ? 'compact' : size;
   const palette = resolveButtonPalette(theme, variant);
   const isDisabled = disabled || loading;
+  const iconSize = resolvedSize === 'compact' ? 16 : 18;
 
   return (
     <Pressable
@@ -132,6 +141,8 @@ export function Button({
         styles.base,
         resolvedSize === 'cta' && styles.cta,
         resolvedSize === 'compact' && styles.compact,
+        shape === 'pill' && styles.pill,
+        fullWidth && styles.fullWidth,
         {
           backgroundColor: pressed && !isDisabled ? palette.pressedBackground : palette.background,
           borderColor: palette.border,
@@ -144,13 +155,7 @@ export function Button({
         <ActivityIndicator size="small" color={palette.spinner} />
       ) : (
         <>
-          {icon ? (
-            <Ionicons
-              name={icon}
-              size={resolvedSize === 'compact' ? 16 : 18}
-              color={palette.icon}
-            />
-          ) : null}
+          {icon ? <Ionicons name={icon} size={iconSize} color={palette.icon} /> : null}
           <Text
             numberOfLines={1}
             style={[
@@ -162,6 +167,9 @@ export function Button({
           >
             {label}
           </Text>
+          {trailingIcon ? (
+            <Ionicons name={trailingIcon} size={iconSize} color={palette.icon} />
+          ) : null}
         </>
       )}
     </Pressable>
@@ -188,6 +196,12 @@ const createStyles = (theme: AppTheme) => ({
     minHeight: theme.components.button.compactHeight,
     paddingHorizontal: theme.spacing.lg,
     borderRadius: theme.radii.sm,
+  },
+  pill: {
+    borderRadius: theme.radii.pill,
+  },
+  fullWidth: {
+    width: '100%' as const,
   },
   label: {
     fontFamily: theme.fontFamily.bold,

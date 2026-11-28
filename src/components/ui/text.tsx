@@ -15,6 +15,7 @@ export type TextTone =
   | 'primary'
   | 'secondary'
   | 'muted'
+  | 'brand'
   | 'inverse'
   | 'inverseMuted'
   | SemanticTone;
@@ -35,6 +36,8 @@ function resolveColor(theme: AppTheme, tone: TextTone): string {
       return theme.colors.textSecondary;
     case 'muted':
       return theme.colors.textMuted;
+    case 'brand':
+      return theme.colors.textBrand;
     case 'inverse':
       return theme.colors.textInverse;
     case 'inverseMuted':

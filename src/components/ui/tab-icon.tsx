@@ -17,16 +17,16 @@ export function TabIcon({ focused, color, name, focusedName }: TabIconProps) {
 
   return (
     <View style={[styles.wrap, focused && styles.wrapActive]}>
-      <Ionicons name={focused ? focusedName : name} size={20} color={color} />
+      <Ionicons name={focused ? focusedName : name} size={22} color={color} />
     </View>
   );
 }
 
 const createStyles = (theme: AppTheme) => ({
   wrap: {
-    width: 44,
-    height: 28,
-    borderRadius: theme.radii.sm,
+    width: 48,
+    height: 30,
+    borderRadius: theme.radii.pill,
     borderCurve: theme.components.card.borderCurve,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
