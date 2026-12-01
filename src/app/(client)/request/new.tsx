@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,10 +19,12 @@ import { formatIDR } from '@/utils/format';
 export default function NewServiceRequestScreen() {
   const params = useLocalSearchParams<{ category?: string; vehicleId?: string }>();
   const router = useRouter();
+  const { height: windowHeight } = useWindowDimensions();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
   const req = useNewRequest(params);
+  const maxSheetHeight = Math.round(windowHeight * 0.62);
 
   if (req.sessionLoading) {
     return <LoadingState message="Menyiapkan permintaan bantuan..." />;
@@ -75,9 +77,11 @@ export default function NewServiceRequestScreen() {
         onMapCenterChange={req.handleMapCenterChange}
       />
 
-      <View style={[styles.sheetPanel, theme.elevation.sheet]}>
+      <View style={[styles.sheetPanel, theme.elevation.sheet, { maxHeight: maxSheetHeight }]}>
         <ScrollView
+          style={styles.sheetScroll}
           contentContainerStyle={styles.sheetContent}
+          bounces={false}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -201,13 +205,16 @@ const createStyles = (theme: AppTheme) => ({
     backgroundColor: theme.colors.bgCanvas,
   },
   sheetPanel: {
-    flex: 1,
+    flexShrink: 1,
     marginTop: -theme.radii.xl,
     borderTopLeftRadius: theme.radii.xl,
     borderTopRightRadius: theme.radii.xl,
     borderCurve: theme.components.sheet.borderCurve,
     backgroundColor: theme.colors.bgSurface,
     overflow: 'hidden' as const,
+  },
+  sheetScroll: {
+    flexGrow: 0,
   },
   sheetContent: {
     paddingHorizontal: theme.spacing.screenPadding,

@@ -45,6 +45,8 @@ Dokumen ini adalah rencana induk (**editable per-phase**) untuk mentransformasi 
 | `homepage-gojek.jpg` & `homescreen-uber.jpe` | Phase 0, 2, 6 | Tab bar 4 tab bersih, grid ikon layanan tanpa border berat, daftar dengan *hairline divider*. |
 | `grab-selection.webp` & `grab-ride-selection.jpg` | Phase 3 | Peta atas + floating pill lokasi + sheet pilih layanan/armada (ikon kiri, harga tegas kanan, sticky CTA). |
 | `mapp-tracker.webp` | Phase 4, 5 | Peta rute live + sheet driver: status & ETA, foto + rating + **badge plat hitam kontras**, split Call/Chat. |
+| `Grab-Food-Tracking-.webp` & `grab-android-delivery-tracking.webp` | Phase 4 | Header Live Journey (ETA besar kiri + ilustrasi bulat kanan) & **Horizontal 4-Step Progress Bar** dari pencarian hingga selesai. |
+| `contoh-live-tracker-notification.webp` & `android-notifications.md` | Phase 4 | Pemisahan channel notifikasi anti-cooldown Android 15, ongoing single-update + action buttons (Tahap A Expo Go), & catatan upgrade native `ProgressStyle` (Tahap B Dev Build). |
 
 ---
 
@@ -56,7 +58,7 @@ Dokumen ini adalah rencana induk (**editable per-phase**) untuk mentransformasi 
 | **Phase 1** | [phase-1-welcome-auth.md](./phase-1-welcome-auth.md) | Layar Welcome + Maskot, Login, Choose Role & Register 2 Langkah | `Selesai ✅` |
 | **Phase 2** | [phase-2-client-home-map.md](./phase-2-client-home-map.md) | Beranda Client Map-First + Grab Bottom Sheet + Services | `Selesai ✅` |
 | **Phase 3** | [phase-3-client-booking-map.md](./phase-3-client-booking-map.md) | Map-First Booking Flow (`request/new`) ala Grab Selection | `Selesai ✅` |
-| **Phase 4** | [phase-4-client-order-tracker-payment.md](./phase-4-client-order-tracker-payment.md) | Live Map Tracker (`requested`–`on_the_way`) + Full-Screen Approval, Payment & Receipt (`arrived`–`paid`) | `Draft — Siap Direview` |
+| **Phase 4** | [phase-4-client-order-tracker-payment.md](./phase-4-client-order-tracker-payment.md) | Live Map Tracker (`requested`–`on_the_way`) + Full-Screen Approval, Payment & Receipt (`arrived`–`paid`) + Live Notification | `Selesai ✅` |
 | **Phase 5** | [phase-5-mechanic-driver-experience.md](./phase-5-mechanic-driver-experience.md) | Pengalaman Montir ala GrabDriver / Uber Driver (Map Home, Incoming Card, Trip, Active Order, Earnings) | `Draft — Siap Direview` |
 | **Phase 6** | [phase-6-secondary-polish.md](./phase-6-secondary-polish.md) | Layar Sekunder (`Pesanan`, `Garasi`, `Profil`, `AI`, `Notifikasi`, `Komplain`) & Final Polish Light/Dark | `Draft — Siap Direview` |
 

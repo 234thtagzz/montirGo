@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
@@ -46,8 +54,8 @@ import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
-const HOME_SNAP_POINTS: readonly SnapPoint[] = ['46%', '76%'];
-const DEFAULT_SNAP_PCT = 0.46;
+const COLLAPSED_SHEET_BASE_HEIGHT = 294;
+const COLLAPSED_SHEET_WITH_ORDER_HEIGHT = 368;
 const EXPANDED_SNAP_PCT = 0.76;
 
 export default function ClientHomeScreen() {
@@ -72,11 +80,7 @@ export default function ClientHomeScreen() {
 
   const openOrder = useCallback(
     (order: ClientOrder) => {
-      router.push(
-        order.status === 'on_the_way'
-          ? { pathname: '/(client)/tracking/[id]', params: { id: order.id } }
-          : { pathname: '/(client)/orders/[id]', params: { id: order.id } },
-      );
+      router.push({ pathname: '/(client)/orders/[id]', params: { id: order.id } });
     },
     [router],
   );
@@ -185,7 +189,14 @@ export default function ClientHomeScreen() {
     ) ?? null;
   const featuredOrder = pendingAssignment ?? activeOrders[0] ?? null;
 
-  const defaultSheetHeight = Math.round(windowHeight * DEFAULT_SNAP_PCT);
+  const baseCollapsedHeight = featuredOrder
+    ? COLLAPSED_SHEET_WITH_ORDER_HEIGHT
+    : COLLAPSED_SHEET_BASE_HEIGHT;
+  const defaultSheetHeight = Math.min(baseCollapsedHeight, Math.round(windowHeight * 0.52));
+  const homeSnapPoints = useMemo<readonly SnapPoint[]>(
+    () => [defaultSheetHeight, '76%'],
+    [defaultSheetHeight],
+  );
   const expandedSheetHeight = Math.round(windowHeight * EXPANDED_SNAP_PCT);
   const activeMapInset = snapIndex === 1 ? expandedSheetHeight : defaultSheetHeight;
 
@@ -215,52 +226,41 @@ export default function ClientHomeScreen() {
       <FloatingMapControls
         bottomOffset={defaultSheetHeight + theme.spacing.md}
         topCenter={
-          <View style={styles.topStack}>
-            {hasGps ? (
-              <FloatingMapPill
-                icon={locating ? 'sync-outline' : 'location'}
-                label={locationLabel}
-                trailingIcon="locate-outline"
-                accessibilityLabel={`Lokasi GPS aktif: ${locationLabel}. Ketuk untuk pusatkan peta.`}
-                onPress={() => void handleRefreshLocation()}
-                style={styles.locationPill}
+          hasGps ? (
+            <FloatingMapPill
+              icon={locating ? 'sync-outline' : 'location'}
+              label={locationLabel}
+              trailingIcon="locate-outline"
+              accessibilityLabel={`Lokasi GPS aktif: ${locationLabel}. Ketuk untuk pusatkan peta.`}
+              onPress={() => void handleRefreshLocation()}
+              style={styles.locationPill}
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="GPS belum aktif, ketuk untuk mengaktifkan"
+              onPress={() => void handleRefreshLocation()}
+              style={({ pressed }) => [
+                styles.warningPill,
+                theme.elevation.floating,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={locating ? 'sync-outline' : 'warning-outline'}
+                size={17}
+                color={theme.colors.statusWarningFg}
               />
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="GPS belum aktif, ketuk untuk mengaktifkan"
-                onPress={() => void handleRefreshLocation()}
-                style={({ pressed }) => [
-                  styles.warningPill,
-                  theme.elevation.floating,
-                  pressed && styles.pressed,
-                ]}
+              <AppText
+                variant="caption"
+                tone="warning"
+                numberOfLines={1}
+                style={styles.warningPillText}
               >
-                <Ionicons
-                  name={locating ? 'sync-outline' : 'warning-outline'}
-                  size={17}
-                  color={theme.colors.statusWarningFg}
-                />
-                <AppText
-                  variant="caption"
-                  tone="warning"
-                  numberOfLines={1}
-                  style={styles.warningPillText}
-                >
-                  GPS belum aktif · Ketuk untuk aktifkan
-                </AppText>
-              </Pressable>
-            )}
-
-            {mechanics.length > 0 ? (
-              <View style={[styles.mechanicCountPill, theme.elevation.floating]}>
-                <View style={styles.onlineDot} />
-                <AppText variant="caption" tone="primary" tabular>
-                  {mechanics.length} montir siaga di sekitar
-                </AppText>
-              </View>
-            ) : null}
-          </View>
+                GPS belum aktif · Ketuk untuk aktifkan
+              </AppText>
+            </Pressable>
+          )
         }
         topRight={
           <FloatingMapButton
@@ -299,7 +299,7 @@ export default function ClientHomeScreen() {
       />
 
       <DraggableSheet
-        snapPoints={HOME_SNAP_POINTS}
+        snapPoints={homeSnapPoints}
         initialSnapIndex={0}
         onSnapChange={setSnapIndex}
         accessibilityLabel="Panel layanan utama MontirGo"
@@ -450,9 +450,7 @@ function ActiveOrderCompactBar({
       {hasMechanic ? (
         <Avatar name={order.mechanic_name ?? 'Montir'} uri={order.mechanic_avatar} size={36} />
       ) : (
-        <View style={styles.activeSearchingIcon}>
-          <ActivityIndicator size="small" color={theme.colors.textBrand} />
-        </View>
+        <SearchingMagnifierBadge />
       )}
 
       <View style={styles.flexCopy}>
@@ -474,6 +472,50 @@ function ActiveOrderCompactBar({
   );
 }
 
+/**
+ * Kaca pembesar berorbit halus untuk menandakan proses "mencari montir"
+ * (bukan spinner loading umum).
+ */
+function SearchingMagnifierBadge() {
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const reduceMotion = useReducedMotion();
+  const angle = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      angle.set(0);
+      return;
+    }
+    angle.set(0);
+    angle.set(
+      withRepeat(
+        withTiming(Math.PI * 2, {
+          duration: 1800,
+          easing: Easing.linear,
+        }),
+        -1,
+        false,
+      ),
+    );
+  }, [angle, reduceMotion]);
+
+  const orbitStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: Math.cos(angle.get()) * 3.2 },
+      { translateY: Math.sin(angle.get()) * 3.2 },
+    ],
+  }));
+
+  return (
+    <View style={styles.searchingBadge}>
+      <Animated.View style={orbitStyle}>
+        <Ionicons name="search" size={18} color={theme.colors.textBrand} />
+      </Animated.View>
+    </View>
+  );
+}
+
 function HomeMapSkeleton({ defaultSheetHeight }: { defaultSheetHeight: number }) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -482,8 +524,7 @@ function HomeMapSkeleton({ defaultSheetHeight }: { defaultSheetHeight: number })
   return (
     <View style={styles.skeletonScreen}>
       <View style={[styles.skeletonTopRow, { paddingTop: insets.top + theme.spacing.sm }]}>
-        <View style={styles.skeletonTopSpacer} />
-        <Skeleton width={210} height={46} radius={999} />
+        <Skeleton height={48} radius={999} style={styles.skeletonPill} />
         <Skeleton width={48} height={48} radius={24} />
       </View>
 
@@ -508,15 +549,11 @@ const createStyles = (theme: AppTheme) => ({
     flex: 1,
     backgroundColor: theme.colors.bgCanvas,
   },
-  topStack: {
-    alignItems: 'center' as const,
-    gap: theme.spacing.xs,
-    maxWidth: '100%' as const,
-  },
   locationPill: {
-    maxWidth: '100%' as const,
+    width: '100%' as const,
   },
   warningPill: {
+    width: '100%' as const,
     minHeight: theme.touchTarget.min,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs,
@@ -532,24 +569,6 @@ const createStyles = (theme: AppTheme) => ({
   warningPillText: {
     fontFamily: theme.fontFamily.semibold,
     flexShrink: 1,
-  },
-  mechanicCountPill: {
-    minHeight: 28,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xxs,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.floatingControlBg,
-    borderWidth: 1,
-    borderColor: theme.colors.floatingControlBorder,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.xs,
-  },
-  onlineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: theme.colors.statusSuccessFg,
   },
   bottomControls: {
     flexDirection: 'row' as const,
@@ -591,11 +610,13 @@ const createStyles = (theme: AppTheme) => ({
     backgroundColor: theme.colors.statusWarningBg,
     borderColor: theme.colors.statusWarningBorder,
   },
-  activeSearchingIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  searchingBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: theme.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: theme.colors.brandBorderSubtle,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
@@ -652,6 +673,7 @@ const createStyles = (theme: AppTheme) => ({
   expandedSections: {
     gap: theme.spacing.xs,
     marginTop: theme.spacing.xs,
+    paddingTop: theme.spacing.sm,
   },
   partialBanner: {
     flexDirection: 'row' as const,
@@ -676,11 +698,11 @@ const createStyles = (theme: AppTheme) => ({
   skeletonTopRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
+    gap: theme.spacing.sm,
     paddingHorizontal: theme.spacing.lg,
   },
-  skeletonTopSpacer: {
-    width: 48,
+  skeletonPill: {
+    flex: 1,
   },
   skeletonSheet: {
     backgroundColor: theme.colors.bgSurface,

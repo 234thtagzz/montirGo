@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { useToast } from '@/components/ui/toast';
+import { getPrewarmedClientData } from '@/features/client/prewarm';
 import {
   cancelServiceRequest,
   getAssignedOrderMechanic,
+  getPlatformPricingAndSupport,
   getRequest,
   getReviewForRequest,
   listOrderInvoiceItems,
@@ -25,6 +27,8 @@ import {
   syncPaymentStatus,
   type OrderPayment,
 } from '@/features/finance/service';
+import { formatDistance, formatDuration } from '@/features/mechanic/tracking/geo';
+import { syncLiveOrderNotification } from '@/features/notifications/live-order-notification';
 import {
   analyzeRequest,
   getRequestAnalysis,
@@ -38,7 +42,7 @@ import {
 import { useRefreshOnForeground } from '@/hooks/use-foreground';
 import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
-import { openWhatsApp } from '@/utils/whatsapp';
+import { getCsWhatsAppNumber, openPhoneDialer, openWhatsApp } from '@/utils/whatsapp';
 
 export function useClientOrder(id: string | undefined) {
   const router = useRouter();
@@ -72,8 +76,24 @@ export function useClientOrder(id: string | undefined) {
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  const [assignmentVisible, setAssignmentVisible] = useState(false);
-  const assignmentAutoOpened = useRef<string | null>(null);
+  const [selectedPayMethod, setSelectedPayMethod] = useState<'online' | 'cash'>('online');
+  const [csWhatsApp, setCsWhatsApp] = useState<string | null>(() =>
+    getCsWhatsAppNumber(getPrewarmedClientData().pricing.cs_whatsapp_number),
+  );
+
+  useEffect(() => {
+    let active = true;
+    void getPlatformPricingAndSupport()
+      .then((pricing) => {
+        if (active) {
+          setCsWhatsApp(getCsWhatsAppNumber(pricing.cs_whatsapp_number));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadAnalysis = useCallback(async () => {
     if (!id) return;
@@ -125,14 +145,8 @@ export function useClientOrder(id: string | undefined) {
         setQuotePhotoUrls({});
       }
 
-      if (detail?.status === 'mechanic_assigned' && detail.mechanic_id) {
-        if (assignmentAutoOpened.current !== detail.id) {
-          assignmentAutoOpened.current = detail.id;
-          setAssignmentVisible(true);
-        }
-      } else {
-        assignmentAutoOpened.current = null;
-        setAssignmentVisible(false);
+      if (detail?.payment_method === 'cash' || detail?.payment_method === 'online') {
+        setSelectedPayMethod(detail.payment_method);
       }
 
       setError(false);
@@ -194,9 +208,7 @@ export function useClientOrder(id: string | undefined) {
 
   const handleAssignmentResolved = useCallback(
     async (decision: AssignmentDecision) => {
-      setAssignmentVisible(false);
       if (decision === 'reject_and_cancel') {
-        assignmentAutoOpened.current = null;
         await load();
         showToast({
           tone: 'info',
@@ -205,7 +217,6 @@ export function useClientOrder(id: string | undefined) {
         });
         return;
       }
-      assignmentAutoOpened.current = decision === 'accept' ? order?.id ?? null : null;
       await load();
       if (decision === 'accept') {
         showToast({
@@ -215,8 +226,29 @@ export function useClientOrder(id: string | undefined) {
         });
       }
     },
-    [load, order?.id, showToast],
+    [load, showToast],
   );
+
+  // Sinkronkan notifikasi live order (Tahap A) untuk semua transisi status (dan dismiss saat selesai).
+  useEffect(() => {
+    if (!order) return;
+    // Saat `on_the_way`, OrderMapTracker memperbarui ETA live secara langsung bila sedang dibuka;
+    // namun saat user di layar lain atau baru membuka order, gunakan snapshot route agar tetap sinkron.
+    const etaLabel =
+      order.route_duration_s != null ? formatDuration(order.route_duration_s) : null;
+    const distanceLabel =
+      order.route_distance_m != null ? formatDistance(order.route_distance_m) : null;
+    void syncLiveOrderNotification({
+      requestId: order.id,
+      status: order.status,
+      quoteStatus: order.quote_status,
+      mechanicName: assignedMechanic?.full_name ?? order.mechanic_name,
+      vehiclePlate: assignedMechanic?.vehicle_plate,
+      etaLabel,
+      distanceLabel,
+      priceAmount: order.price_amount,
+    });
+  }, [assignedMechanic?.full_name, assignedMechanic?.vehicle_plate, order]);
 
   const retryAnalysis = useCallback(async () => {
     if (!id || analyzing) return;
@@ -317,6 +349,19 @@ export function useClientOrder(id: string | undefined) {
       setCancelling(false);
     }
   }, [id, load, showToast]);
+
+  const callMechanic = useCallback(async () => {
+    if (!order) return;
+    const phone = assignedMechanic?.phone_number ?? order.mechanic_phone;
+    const res = await openPhoneDialer(phone);
+    if (!res.ok) {
+      showToast({
+        tone: 'warning',
+        title: 'Gagal menelepon',
+        message: res.error ?? 'Perangkat tidak mendukung panggilan telepon.',
+      });
+    }
+  }, [order, assignedMechanic?.phone_number, showToast]);
 
   const chatMechanic = useCallback(async () => {
     if (!order) return;
@@ -543,8 +588,9 @@ export function useClientOrder(id: string | undefined) {
     setReviewComment,
     reviewError,
     submittingReview,
-    assignmentVisible,
-    setAssignmentVisible,
+    selectedPayMethod,
+    setSelectedPayMethod,
+    csWhatsApp,
     load,
     refreshAll,
     refreshAssignment,
@@ -552,6 +598,7 @@ export function useClientOrder(id: string | undefined) {
     retryAnalysis,
     manualCheckPayment,
     doCancel,
+    callMechanic,
     chatMechanic,
     payOrder,
     chooseCash,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Platform, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -59,12 +59,9 @@ export function BookingMapHeader({
 }: BookingMapHeaderProps) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
-  const { height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   const lastSyncedNonceRef = useRef(0);
-
-  const mapHeight = Math.max(260, Math.min(360, Math.round(windowHeight * 0.42)));
 
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -155,7 +152,7 @@ export function BookingMapHeader({
   const showFallback = Platform.OS === 'web' || failed;
 
   return (
-    <View style={[styles.container, { height: mapHeight }]}>
+    <View style={styles.container}>
       {showFallback ? (
         <View style={styles.fallback}>
           <Ionicons name="map-outline" size={28} color={theme.colors.textBrand} />
@@ -244,6 +241,8 @@ export function BookingMapHeader({
 
 const createStyles = (theme: AppTheme) => ({
   container: {
+    flex: 1,
+    minHeight: 220,
     position: 'relative' as const,
     backgroundColor: theme.colors.bgCanvas,
     overflow: 'hidden' as const,

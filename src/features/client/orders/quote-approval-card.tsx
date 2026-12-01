@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Badge } from '@/components/ui/badge';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
@@ -12,11 +14,11 @@ import type { ClientOrder, InvoiceItemType, OrderInvoiceItem } from '@/features/
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatIDR } from '@/utils/format';
 
-const ITEM_TYPE_META: Record<InvoiceItemType, { label: string; tone: 'info' | 'neutral' | 'warning' }> = {
-  callout_fee: { label: 'Biaya panggil', tone: 'info' },
-  service: { label: 'Jasa', tone: 'neutral' },
-  parts: { label: 'Suku cadang', tone: 'neutral' },
-  addon: { label: 'Tambahan', tone: 'warning' },
+const ITEM_TYPE_LABEL: Record<InvoiceItemType, string> = {
+  callout_fee: 'Biaya panggil',
+  service: 'Jasa',
+  parts: 'Suku cadang',
+  addon: 'Tambahan',
 };
 
 function formatCountdown(expiresAt: string | null, now: number): string | null {
@@ -29,26 +31,26 @@ function formatCountdown(expiresAt: string | null, now: number): string | null {
   return `${min}:${sec.toString().padStart(2, '0')}`;
 }
 
-interface QuoteApprovalCardProps {
+export interface QuoteApprovalCardProps {
   order: ClientOrder;
   invoiceItems: OrderInvoiceItem[];
   quotePhotoUrls: Record<string, string>;
   busyAction: null | 'approve' | 'request_revision' | 'callout_only';
-  onApprove: () => Promise<void>;
   onRequestRevision: (note: string) => Promise<boolean>;
   onAcceptCalloutOnly: () => Promise<void>;
   onRetryPhoto: (path: string) => void;
 }
 
 /**
- * Kartu Persetujuan Estimasi Digital di dalam status `arrived`.
+ * Mode B (`arrived`): Persetujuan Estimasi Digital bergaya struk modern.
+ * Tombol utama `Setujui Estimasi` ditempatkan di StickyFooter layar `orders/[id]`,
+ * sementara aksi sekunder (`Minta Revisi` & `Tolak · Biaya Panggil`) berada rapi di bawah rincian.
  */
 export function QuoteApprovalCard({
   order,
   invoiceItems,
   quotePhotoUrls,
   busyAction,
-  onApprove,
   onRequestRevision,
   onAcceptCalloutOnly,
   onRetryPhoto,
@@ -92,13 +94,13 @@ export function QuoteApprovalCard({
       <Surface variant="default" padding="lg" style={styles.card}>
         <View style={styles.topRow}>
           <Badge label="Pemeriksaan Awal" tone="info" icon="construct-outline" size="sm" />
-          <AppText variant="caption" tone="muted" style={theme.tabularNums}>
+          <AppText variant="caption" tone="muted" tabular>
             Biaya panggil {formatIDR(order.callout_fee_amount)}
           </AppText>
         </View>
-        <AppText variant="title">Montir sedang memeriksa kendaraan</AppText>
+        <AppText variant="h2">Montir sedang memeriksa kendaraanmu</AppText>
         <AppText variant="body" tone="secondary">
-          Montir akan mengirim rincian estimasi biaya ke layar ini untuk kamu setujui sebelum pengerjaan dimulai.
+          Montir sedang mengecek kondisi kerusakan dan akan mengirim rincian estimasi ke layar ini untuk kamu setujui sebelum dikerjakan.
         </AppText>
         {order.quote_revision_note ? (
           <View style={styles.noteBox}>
@@ -117,7 +119,7 @@ export function QuoteApprovalCard({
       <Surface variant="default" padding="lg" style={styles.card}>
         <View style={styles.topRow}>
           <Badge label="Biaya panggil saja" tone="neutral" icon="receipt-outline" />
-          <AppText variant="title" style={theme.tabularNums}>
+          <AppText variant="h2" tabular>
             {formatIDR(order.callout_fee_amount)}
           </AppText>
         </View>
@@ -133,145 +135,152 @@ export function QuoteApprovalCard({
       <Surface variant="default" padding="lg" style={styles.card}>
         <View style={styles.topRow}>
           <Badge label="Estimasi Disetujui" tone="success" icon="checkmark-circle-outline" />
-          <AppText variant="title" style={theme.tabularNums}>
+          <AppText variant="h2" tone="brand" tabular>
             {formatIDR(totalAmount || order.callout_fee_amount)}
           </AppText>
         </View>
         <AppText variant="body" tone="secondary">
-          Montir sedang mengerjakan perbaikan. Rincian yang disetujui:
+          Montir sedang mengerjakan perbaikan sesuai rincian yang sudah disetujui:
         </AppText>
-        <InvoiceItemsPreview items={activeItems} />
+        <ReceiptItemsList items={activeItems} />
       </Surface>
     );
   }
 
   // pending_approval
   return (
-    <Surface variant="default" padding="lg" style={styles.pendingCard}>
-      <View style={styles.topRow}>
-        <Badge label="Persetujuan Estimasi" tone="warning" icon="document-text-outline" />
-        {countdown ? (
-          <Badge label={countdown} tone="warning" icon="time-outline" size="sm" />
-        ) : null}
-      </View>
-
-      <AppText variant="h2">Tinjau estimasi biaya perbaikan</AppText>
-      <AppText variant="body" tone="secondary">
-        Pastikan rincian jasa dan suku cadang sesuai sebelum montir mulai memperbaiki.
-      </AppText>
-
-      <InvoiceItemsPreview items={activeItems} />
-
-      <View style={styles.totalBar}>
-        <AppText variant="label" tone="secondary">
-          Total estimasi (termasuk biaya panggil)
-        </AppText>
-        <AppText variant="h2" style={theme.tabularNums}>
-          {formatIDR(totalAmount)}
-        </AppText>
-      </View>
-
-      {photoPaths.length > 0 ? (
-        <View style={styles.photosSection}>
-          <AppText variant="caption" tone="muted">
-            Foto bukti kerusakan dari montir (ketuk untuk perbesar)
-          </AppText>
-          <View style={styles.photosRow}>
-            {photoPaths.map((path) => {
-              const url = quotePhotoUrls[path];
-              return (
-                <Pressable
-                  key={path}
-                  accessibilityRole="button"
-                  accessibilityLabel="Lihat foto bukti kerusakan"
-                  onPress={() => {
-                    if (url) setPreviewUrl(url);
-                    else onRetryPhoto(path);
-                  }}
-                  style={({ pressed }) => [styles.photoThumbWrap, pressed && styles.pressed]}
-                >
-                  {url ? (
-                    <Image
-                      source={{ uri: url }}
-                      style={styles.photoThumb}
-                      contentFit="cover"
-                      transition={150}
-                      onError={() => onRetryPhoto(path)}
-                    />
-                  ) : (
-                    <View style={styles.photoFallback}>
-                      <Ionicons name="image-outline" size={20} color={theme.colors.textMuted} />
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
+    <View style={styles.pendingWrap}>
+      <Surface variant="default" padding="lg" style={styles.card}>
+        <View style={styles.topRow}>
+          <Badge label="Menunggu Persetujuan" tone="warning" icon="document-text-outline" size="sm" />
+          {countdown ? (
+            <Badge label={countdown} tone="warning" icon="time-outline" size="sm" />
+          ) : null}
         </View>
-      ) : null}
 
-      <View style={styles.actions}>
-        <Button
-          label="Setujui Estimasi"
-          icon="checkmark-circle-outline"
-          variant="primary"
-          size="cta"
-          loading={busyAction === 'approve'}
-          disabled={busyAction !== null}
-          onPress={() => void onApprove()}
-        />
+        <View style={styles.headingCopy}>
+          <AppText variant="h2">Setujui estimasi sebelum dikerjakan</AppText>
+          <AppText variant="body" tone="secondary">
+            Periksa rincian biaya jasa, suku cadang, dan bukti foto dari montir di bawah ini.
+          </AppText>
+        </View>
 
+        <ReceiptItemsList items={activeItems} />
+
+        <View style={styles.totalRow}>
+          <AppText variant="label" tone="secondary">
+            Total estimasi
+          </AppText>
+          <AppText variant="h1" tone="brand" tabular>
+            {formatIDR(totalAmount || order.callout_fee_amount)}
+          </AppText>
+        </View>
+
+        {photoPaths.length > 0 ? (
+          <View style={styles.photosSection}>
+            <HairlineDivider />
+            <AppText variant="caption" tone="muted">
+              Foto bukti kerusakan (ketuk untuk zoom layar penuh)
+            </AppText>
+            <View style={styles.photosRow}>
+              {photoPaths.map((path) => {
+                const url = quotePhotoUrls[path];
+                return (
+                  <Pressable
+                    key={path}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lihat foto bukti kerusakan"
+                    onPress={() => {
+                      if (url) setPreviewUrl(url);
+                      else onRetryPhoto(path);
+                    }}
+                    style={({ pressed }) => [styles.photoThumbWrap, pressed && styles.pressed]}
+                  >
+                    {url ? (
+                      <Image
+                        source={{ uri: url }}
+                        style={styles.photoThumb}
+                        contentFit="cover"
+                        transition={150}
+                        onError={() => onRetryPhoto(path)}
+                      />
+                    ) : (
+                      <View style={styles.photoFallback}>
+                        <Ionicons name="image-outline" size={20} color={theme.colors.textMuted} />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+      </Surface>
+
+      <View style={styles.secondaryActions}>
         <Button
-          label={reviseOpen ? 'Tutup Form Revisi' : 'Minta Revisi'}
+          label="Minta Revisi"
           icon="create-outline"
           variant="secondary"
           size="md"
+          shape="pill"
           disabled={busyAction !== null}
-          onPress={() => setReviseOpen((prev) => !prev)}
+          onPress={() => setReviseOpen(true)}
+          style={styles.halfBtn}
         />
-
-        {reviseOpen ? (
-          <View style={styles.reviseBox}>
-            <TextField
-              label="Alasan / permintaan revisi"
-              required
-              multiline
-              value={revisionNote}
-              onChangeText={setRevisionNote}
-              placeholder="Contoh: Cukup tambal ban saja, kampas rem nanti."
-              error={revisionError}
-              showError={revisionTouched}
-            />
-            <Button
-              label="Kirim Permintaan Revisi"
-              icon="send-outline"
-              variant="secondary"
-              loading={busyAction === 'request_revision'}
-              disabled={busyAction !== null}
-              onPress={async () => {
-                setRevisionTouched(true);
-                if (revisionError) return;
-                const ok = await onRequestRevision(revisionNote.trim());
-                if (ok) {
-                  setRevisionNote('');
-                  setRevisionTouched(false);
-                  setReviseOpen(false);
-                }
-              }}
-            />
-          </View>
-        ) : null}
-
         <Button
-          label={`Tolak & Bayar Biaya Panggil Saja (${formatIDR(order.callout_fee_amount)})`}
+          label="Tolak · Biaya Panggil"
           icon="close-circle-outline"
           variant="dangerSubtle"
           size="md"
+          shape="pill"
           loading={busyAction === 'callout_only'}
           disabled={busyAction !== null}
           onPress={() => setCalloutConfirmOpen(true)}
+          style={styles.halfBtn}
         />
       </View>
+
+      <BottomSheet
+        visible={reviseOpen}
+        onClose={() => (busyAction === 'request_revision' ? undefined : setReviseOpen(false))}
+        scrollable
+        title="Minta Revisi Estimasi"
+        subtitle="Tulis bagian pekerjaan atau suku cadang yang ingin disesuaikan sebelum montir memperbarui estimasi."
+        footer={
+          <Button
+            label="Kirim Permintaan Revisi"
+            icon="send-outline"
+            variant="primary"
+            size="cta"
+            shape="pill"
+            loading={busyAction === 'request_revision'}
+            disabled={busyAction !== null}
+            onPress={async () => {
+              setRevisionTouched(true);
+              if (revisionError) return;
+              const ok = await onRequestRevision(revisionNote.trim());
+              if (ok) {
+                setRevisionNote('');
+                setRevisionTouched(false);
+                setReviseOpen(false);
+              }
+            }}
+          />
+        }
+      >
+        <TextField
+          label="Alasan / catatan revisi"
+          variant="filled"
+          required
+          multiline
+          value={revisionNote}
+          onChangeText={setRevisionNote}
+          placeholder="Contoh: Cukup tambal ban dulu, penggantian kampas rem ditunda."
+          error={revisionError}
+          showError={revisionTouched}
+        />
+      </BottomSheet>
 
       <ConfirmSheet
         visible={calloutConfirmOpen}
@@ -313,11 +322,11 @@ export function QuoteApprovalCard({
           ) : null}
         </View>
       </Modal>
-    </Surface>
+    </View>
   );
 }
 
-function InvoiceItemsPreview({ items }: { items: OrderInvoiceItem[] }) {
+function ReceiptItemsList({ items }: { items: OrderInvoiceItem[] }) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
@@ -325,22 +334,35 @@ function InvoiceItemsPreview({ items }: { items: OrderInvoiceItem[] }) {
 
   return (
     <View style={styles.itemsList}>
+      <HairlineDivider />
       {items.map((item) => {
-        const meta = ITEM_TYPE_META[item.item_type] ?? ITEM_TYPE_META.service;
+        const label = ITEM_TYPE_LABEL[item.item_type] ?? 'Jasa';
         return (
-          <View key={item.id} style={styles.itemRow}>
-            <View style={styles.itemLeft}>
-              <AppText variant="body">{item.description}</AppText>
-              <View style={styles.itemTagRow}>
-                <Badge label={meta.label} tone={meta.tone} size="sm" />
-                {item.is_locked ? (
-                  <Ionicons name="lock-closed" size={12} color={theme.colors.textMuted} />
-                ) : null}
+          <View key={item.id}>
+            <View style={styles.itemRow}>
+              <View style={styles.itemLeft}>
+                <View style={styles.itemTitleRow}>
+                  {item.is_locked ? (
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={14}
+                      color={theme.colors.textBrand}
+                    />
+                  ) : null}
+                  <AppText variant="bodyStrong" style={styles.flexCopy}>
+                    {item.description}
+                  </AppText>
+                </View>
+                <AppText variant="caption" tone="muted">
+                  {label}
+                  {item.is_locked ? ' · Biaya pasti terkunci' : ''}
+                </AppText>
               </View>
+              <AppText variant="bodyStrong" tabular>
+                {formatIDR(item.amount)}
+              </AppText>
             </View>
-            <AppText variant="label" style={theme.tabularNums}>
-              {formatIDR(item.amount)}
-            </AppText>
+            <HairlineDivider />
           </View>
         );
       })}
@@ -349,13 +371,11 @@ function InvoiceItemsPreview({ items }: { items: OrderInvoiceItem[] }) {
 }
 
 const createStyles = (theme: AppTheme) => ({
-  card: {
-    gap: theme.spacing.sm,
-  },
-  pendingCard: {
+  pendingWrap: {
     gap: theme.spacing.md,
-    borderColor: theme.colors.statusWarningBorder,
-    borderWidth: 1.5,
+  },
+  card: {
+    gap: theme.spacing.md,
   },
   topRow: {
     flexDirection: 'row' as const,
@@ -364,46 +384,46 @@ const createStyles = (theme: AppTheme) => ({
     gap: theme.spacing.sm,
     flexWrap: 'wrap' as const,
   },
+  headingCopy: {
+    gap: theme.spacing.xxs,
+  },
   noteBox: {
     backgroundColor: theme.colors.statusWarningBg,
-    borderRadius: theme.radii.sm,
+    borderRadius: theme.radii.md,
     padding: theme.spacing.md,
     gap: theme.spacing.xxs,
   },
   itemsList: {
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
-    paddingTop: theme.spacing.xs,
+    marginTop: theme.spacing.xs,
   },
   itemRow: {
     flexDirection: 'row' as const,
-    alignItems: 'flex-start' as const,
+    alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
     gap: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.borderSubtle,
+    paddingVertical: theme.spacing.md,
   },
   itemLeft: {
     flex: 1,
     gap: theme.spacing.xxs,
   },
-  itemTagRow: {
+  itemTitleRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.xs,
   },
-  totalBar: {
+  flexCopy: {
+    flex: 1,
+  },
+  totalRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    alignItems: 'baseline' as const,
     justifyContent: 'space-between' as const,
-    backgroundColor: theme.colors.bgSurfaceSubtle,
-    borderRadius: theme.radii.sm,
-    padding: theme.spacing.md,
     gap: theme.spacing.sm,
+    paddingTop: theme.spacing.xs,
   },
   photosSection: {
-    gap: theme.spacing.xs,
+    gap: theme.spacing.sm,
   },
   photosRow: {
     flexDirection: 'row' as const,
@@ -428,14 +448,12 @@ const createStyles = (theme: AppTheme) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  actions: {
+  secondaryActions: {
+    flexDirection: 'row' as const,
     gap: theme.spacing.sm,
   },
-  reviseBox: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.md,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.bgSurfaceSubtle,
+  halfBtn: {
+    flex: 1,
   },
   lightboxBackdrop: {
     flex: 1,

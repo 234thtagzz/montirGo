@@ -6,8 +6,16 @@ export type ServiceIconName = 'ban' | 'aki' | 'montir' | 'derek' | 'bensin' | 's
 export type TierIconName = 'tier-motor' | 'tier-mobil' | 'tier-derek';
 export type MapIconName = 'marker-mechanic-motor' | 'marker-mechanic-car' | 'marker-client-pin';
 export type FeatureIconName = 'ai-assistant' | 'pay-qris' | 'pay-cash';
+export type ReviewTagIconName = 'tag-cepat' | 'tag-ramah' | 'tag-harga-jelas' | 'tag-rapi';
+export type JourneyIconName = 'journey-searching' | 'journey-ready';
 
-export type CustomIconName = ServiceIconName | TierIconName | MapIconName | FeatureIconName;
+export type CustomIconName =
+  | ServiceIconName
+  | TierIconName
+  | MapIconName
+  | FeatureIconName
+  | ReviewTagIconName
+  | JourneyIconName;
 
 export type CustomIconBadge = 'none' | 'squircle' | 'circle';
 export type CustomIconBadgeTone = 'brand' | 'subtle' | 'surface';
@@ -41,6 +49,12 @@ export const CUSTOM_ICON_SOURCES: Record<CustomIconName, ImageSource> = {
   'ai-assistant': require('@/assets/icons/features/ai-assistant.png'),
   'pay-qris': require('@/assets/icons/features/pay-qris.png'),
   'pay-cash': require('@/assets/icons/features/pay-cash.png'),
+  'tag-cepat': require('@/assets/icons/reviews/tag-cepat.png'),
+  'tag-ramah': require('@/assets/icons/reviews/tag-ramah.png'),
+  'tag-harga-jelas': require('@/assets/icons/reviews/tag-harga-jelas.png'),
+  'tag-rapi': require('@/assets/icons/reviews/tag-rapi.png'),
+  'journey-searching': require('@/assets/icons/journey/journey-searching.png'),
+  'journey-ready': require('@/assets/icons/journey/journey-ready.png'),
 };
 
 /**

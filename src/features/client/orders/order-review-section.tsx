@@ -1,8 +1,8 @@
 import { Pressable, View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CustomIcon, type ReviewTagIconName } from '@/components/ui/custom-icon';
 import { Ionicons } from '@/components/ui/icon';
-import { SectionHeader } from '@/components/ui/section-header';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
@@ -10,7 +10,40 @@ import type { ClientOrder, ClientReview } from '@/features/client/types';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatDateTime } from '@/utils/format';
 
-interface OrderReviewSectionProps {
+interface QuickPraiseTag {
+  key: string;
+  label: string;
+  phrase: string;
+  icon: ReviewTagIconName;
+}
+
+const PRAISE_TAGS: QuickPraiseTag[] = [
+  { key: 'cepat', label: 'Cepat', phrase: 'Respon cepat', icon: 'tag-cepat' },
+  { key: 'ramah', label: 'Ramah', phrase: 'Pelayanan ramah', icon: 'tag-ramah' },
+  { key: 'harga', label: 'Harga Jelas', phrase: 'Harga jelas', icon: 'tag-harga-jelas' },
+  { key: 'rapi', label: 'Rapi', phrase: 'Hasil kerja rapi', icon: 'tag-rapi' },
+];
+
+function toggleTagPhrase(current: string, phrase: string): string {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matcher = new RegExp(`(?:,\\s*)?${escaped}(?:,\\s*)?`, 'gi');
+  if (matcher.test(current)) {
+    return current
+      .replace(matcher, ', ')
+      .replace(/^\s*,\s*|\s*,\s*$/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+  const trimmed = current.trim();
+  if (!trimmed) return phrase;
+  return /[,.\n]$/.test(trimmed) ? `${trimmed} ${phrase}` : `${trimmed}, ${phrase}`;
+}
+
+function hasTagPhrase(comment: string, phrase: string): boolean {
+  return comment.toLowerCase().includes(phrase.toLowerCase());
+}
+
+export interface OrderReviewSectionProps {
   order: ClientOrder;
   review: ClientReview | null;
   rating: number;
@@ -22,6 +55,10 @@ interface OrderReviewSectionProps {
   onSubmitReview: () => void;
 }
 
+/**
+ * Mode B (`paid`): Kartu Rating & Ulasan Montir dengan 4 Quick-Tag Pujian
+ * memakai custom icon Soft 2.5D (`tag-cepat`, `tag-ramah`, `tag-harga-jelas`, `tag-rapi`).
+ */
 export function OrderReviewSection({
   order,
   review,
@@ -42,8 +79,6 @@ export function OrderReviewSection({
 
   return (
     <View style={styles.wrap}>
-      <SectionHeader eyebrow="PENGALAMANMU" title="Ulasan montir" />
-
       {review ? (
         <Surface variant="default" padding="lg" style={styles.card}>
           <View style={styles.reviewHeader}>
@@ -52,7 +87,7 @@ export function OrderReviewSection({
                 <Ionicons
                   key={index}
                   name={index < review.rating ? 'star' : 'star-outline'}
-                  size={18}
+                  size={20}
                   color={theme.colors.statusWarningFg}
                 />
               ))}
@@ -70,14 +105,14 @@ export function OrderReviewSection({
             <AppText variant="body">{review.comment}</AppText>
           ) : (
             <AppText variant="caption" tone="muted">
-              Kamu tidak menulis komentar.
+              Kamu tidak menulis komentar tambahan.
             </AppText>
           )}
 
           {review.mechanic_reply ? (
             <View style={styles.reviewReply}>
-              <AppText variant="overline" tone="info">
-                Balasan montir
+              <AppText variant="overline" tone="brand">
+                BALASAN MONTIR
               </AppText>
               <AppText variant="body">{review.mechanic_reply}</AppText>
             </View>
@@ -86,16 +121,16 @@ export function OrderReviewSection({
       ) : (
         <Surface variant="default" padding="lg" style={styles.card}>
           <View style={styles.topRow}>
-            <AppText variant="title" style={styles.flexCopy}>
-              Bagaimana pelayanan montir?
-            </AppText>
+            <View style={styles.flexCopy}>
+              <AppText variant="title">Beri nilai untuk {order.mechanic_name ?? 'montir'}</AppText>
+              <AppText variant="caption" tone="secondary">
+                Ketuk bintang & tag pujian di bawah untuk melengkapi ulasanmu.
+              </AppText>
+            </View>
             {isCalloutOnly ? (
               <Badge label="Biaya panggil saja" tone="neutral" size="sm" />
             ) : null}
           </View>
-          <AppText variant="body" tone="secondary">
-            Penilaian dan ulasanmu membantu pelanggan lain memilih montir yang tepat.
-          </AppText>
 
           <View style={styles.ratingPicker}>
             {Array.from({ length: 5 }).map((_, index) => {
@@ -107,11 +142,11 @@ export function OrderReviewSection({
                   accessibilityLabel={`Beri ${value} bintang`}
                   hitSlop={6}
                   onPress={() => onChangeRating(value)}
-                  style={styles.starBtn}
+                  style={({ pressed }) => [styles.starBtn, pressed && styles.pressed]}
                 >
                   <Ionicons
                     name={value <= rating ? 'star' : 'star-outline'}
-                    size={30}
+                    size={34}
                     color={theme.colors.statusWarningFg}
                   />
                 </Pressable>
@@ -125,16 +160,49 @@ export function OrderReviewSection({
             </AppText>
           ) : null}
 
+          <View style={styles.tagsWrap}>
+            {PRAISE_TAGS.map((tag) => {
+              const active = hasTagPhrase(comment, tag.phrase);
+              return (
+                <Pressable
+                  key={tag.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`Tag pujian: ${tag.label}`}
+                  onPress={() => onChangeComment(toggleTagPhrase(comment, tag.phrase))}
+                  style={({ pressed }) => [
+                    styles.tagChip,
+                    active && styles.tagChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <CustomIcon name={tag.icon} size={22} />
+                  <AppText
+                    variant="label"
+                    tone={active ? 'brand' : 'primary'}
+                    numberOfLines={1}
+                  >
+                    {tag.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <TextField
+            variant="filled"
             value={comment}
             onChangeText={onChangeComment}
-            placeholder="Tulis pengalamanmu (opsional)"
+            placeholder="Tulis pengalamanmu lebih lanjut (opsional)"
             multiline
           />
 
           <Button
             label="Kirim Ulasan"
             icon="send-outline"
+            variant="primary"
+            size="cta"
+            shape="pill"
             loading={submitting}
             onPress={onSubmitReview}
           />
@@ -153,11 +221,14 @@ const createStyles = (theme: AppTheme) => ({
   },
   topRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    alignItems: 'flex-start' as const,
     justifyContent: 'space-between' as const,
     gap: theme.spacing.sm,
   },
-  flexCopy: { flex: 1 },
+  flexCopy: {
+    flex: 1,
+    gap: theme.spacing.xxs,
+  },
   reviewHeader: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -169,8 +240,8 @@ const createStyles = (theme: AppTheme) => ({
     gap: theme.spacing.xxs,
   },
   reviewReply: {
-    backgroundColor: theme.colors.statusInfoBg,
-    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderRadius: theme.radii.md,
     padding: theme.spacing.md,
     gap: theme.spacing.xxs,
   },
@@ -185,7 +256,31 @@ const createStyles = (theme: AppTheme) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
+  tagsWrap: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: theme.spacing.xs,
+  },
+  tagChip: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+    minHeight: 40,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+    borderWidth: 1.5,
+    borderColor: theme.colors.transparent,
+  },
+  tagChipActive: {
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderColor: theme.colors.brandBorderSubtle,
+  },
   center: {
     textAlign: 'center' as const,
+  },
+  pressed: {
+    opacity: 0.72,
   },
 });

@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Ionicons } from '@/components/ui/icon';
-import { SectionHeader } from '@/components/ui/section-header';
+import { HairlineDivider, ListRow } from '@/components/ui/list-row';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import type { ClientOrder, InvoiceItemType, OrderInvoiceItem } from '@/features/client/types';
@@ -17,32 +17,36 @@ const ITEM_TYPE_LABEL: Record<InvoiceItemType, string> = {
   addon: 'Tambahan',
 };
 
-interface InvoiceAndPaymentSectionProps {
+export interface InvoiceAndPaymentSectionProps {
   order: ClientOrder;
   invoiceItems: OrderInvoiceItem[];
   payment: OrderPayment | null;
+  selectedMethod: 'online' | 'cash';
   cashSelected: boolean;
   paidWithCash: boolean;
   paying: boolean;
   checkingPayment: boolean;
-  choosingCash: boolean;
+  onSelectMethod: (method: 'online' | 'cash') => void;
   onPayOnline: () => void;
   onManualCheckPayment: () => void;
-  onOpenCashConfirm: () => void;
 }
 
+/**
+ * Mode B (`payment` & `paid`): Rincian struk modern dan pemilihan metode bayar
+ * ala Grab/Gojek (QRIS/E-Wallet vs Tunai) dengan CTA utama berada di StickyFooter.
+ */
 export function InvoiceAndPaymentSection({
   order,
   invoiceItems,
   payment,
+  selectedMethod,
   cashSelected,
   paidWithCash,
   paying,
   checkingPayment,
-  choosingCash,
+  onSelectMethod,
   onPayOnline,
   onManualCheckPayment,
-  onOpenCashConfirm,
 }: InvoiceAndPaymentSectionProps) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -50,158 +54,178 @@ export function InvoiceAndPaymentSection({
   if (order.status !== 'payment' && order.status !== 'paid') return null;
 
   const isCalloutOnly = order.quote_status === 'callout_only';
+  const totalAmount = order.price_amount ?? payment?.amount ?? order.callout_fee_amount;
 
   return (
     <View style={styles.wrap}>
-      <SectionHeader eyebrow="TAGIHAN" title="Pembayaran" />
-
-      {invoiceItems.length > 0 ? (
-        <Surface variant="default" padding="lg" style={styles.card}>
-          <View style={styles.headerRow}>
-            <AppText variant="title">Rincian tagihan</AppText>
-            {isCalloutOnly ? (
-              <Badge label="Biaya panggil saja" tone="neutral" size="sm" />
-            ) : null}
-          </View>
-
-          {invoiceItems.map((item) => (
-            <View key={item.id} style={styles.invoiceRow}>
-              <View style={styles.itemCopy}>
-                <AppText variant="body">{item.description}</AppText>
-                <AppText variant="caption" tone="muted">
-                  {ITEM_TYPE_LABEL[item.item_type] ?? 'Jasa'}
-                  {item.is_locked ? ' · Terkunci' : ''}
-                </AppText>
-              </View>
-              <AppText variant="label" style={theme.tabularNums}>
-                {formatIDR(item.amount)}
-              </AppText>
-            </View>
-          ))}
-
-          <View style={styles.totalRow}>
-            <AppText variant="label" tone="secondary">
-              Total
-            </AppText>
-            <AppText variant="title" style={theme.tabularNums}>
-              {formatIDR(invoiceItems.reduce((sum, item) => sum + item.amount, 0))}
-            </AppText>
-          </View>
-        </Surface>
-      ) : null}
-
       <Surface variant="default" padding="lg" style={styles.card}>
-        <View style={styles.paymentTop}>
-          <View style={styles.paymentAmountWrap}>
-            <AppText variant="caption" tone="muted">
-              Total tagihan
-            </AppText>
-            <AppText variant="display" style={theme.tabularNums}>
-              {formatIDR(order.price_amount ?? payment?.amount ?? 0)}
-            </AppText>
-          </View>
-          <Badge
-            label={
-              order.status === 'paid'
-                ? 'Lunas'
-                : cashSelected
-                  ? 'Tunai'
-                  : 'Belum dibayar'
-            }
-            tone={order.status === 'paid' ? 'success' : 'warning'}
-          />
+        <View style={styles.headerRow}>
+          <AppText variant="title">Rincian tagihan</AppText>
+          {isCalloutOnly ? (
+            <Badge label="Biaya panggil saja" tone="neutral" size="sm" />
+          ) : (
+            <Badge
+              label={
+                order.status === 'paid'
+                  ? 'Lunas'
+                  : cashSelected
+                    ? 'Menunggu konfirmasi tunai'
+                    : 'Menunggu pembayaran'
+              }
+              tone={order.status === 'paid' ? 'success' : 'warning'}
+              size="sm"
+            />
+          )}
         </View>
 
         {isCalloutOnly ? (
           <View style={styles.calloutOnlyNote}>
             <Ionicons name="receipt-outline" size={16} color={theme.colors.textSecondary} />
             <AppText variant="caption" tone="secondary" style={styles.flexCopy}>
-              Transaksi ini hanya menagihkan Biaya Panggil Pasti (tanpa perbaikan lanjutan).
+              Tagihan dikunci ke Biaya Panggil Pasti (tanpa perbaikan lanjutan).
             </AppText>
           </View>
         ) : null}
 
+        {invoiceItems.length > 0 ? (
+          <View>
+            <HairlineDivider />
+            {invoiceItems.map((item) => (
+              <View key={item.id}>
+                <View style={styles.invoiceRow}>
+                  <View style={styles.itemCopy}>
+                    <View style={styles.itemTitleRow}>
+                      {item.is_locked ? (
+                        <Ionicons
+                          name="lock-closed-outline"
+                          size={14}
+                          color={theme.colors.textBrand}
+                        />
+                      ) : null}
+                      <AppText variant="body" style={styles.flexCopy}>
+                        {item.description}
+                      </AppText>
+                    </View>
+                    <AppText variant="caption" tone="muted">
+                      {ITEM_TYPE_LABEL[item.item_type] ?? 'Jasa'}
+                      {item.is_locked ? ' · Terkunci' : ''}
+                    </AppText>
+                  </View>
+                  <AppText variant="bodyStrong" tabular>
+                    {formatIDR(item.amount)}
+                  </AppText>
+                </View>
+                <HairlineDivider />
+              </View>
+            ))}
+          </View>
+        ) : (
+          <HairlineDivider />
+        )}
+
+        <View style={styles.totalRow}>
+          <AppText variant="label" tone="secondary">
+            Total dibayar
+          </AppText>
+          <AppText variant="h1" tone={order.status === 'paid' ? 'primary' : 'brand'} tabular>
+            {formatIDR(totalAmount)}
+          </AppText>
+        </View>
+
         {order.status === 'paid' ? (
           <View style={styles.paidRow}>
             <Ionicons name="checkmark-circle" size={18} color={theme.colors.statusSuccessFg} />
-            <AppText variant="label" tone="success" style={styles.flexCopy}>
-              {paidWithCash ? 'Pembayaran tunai dikonfirmasi montir' : 'Pembayaran diterima'}
-              {payment?.paid_at ? ` · ${formatDateTime(payment.paid_at)}` : ''}.
+            <AppText variant="caption" tone="success" style={styles.flexCopy}>
+              {paidWithCash ? 'Dibayar tunai ke montir' : 'Pembayaran online terverifikasi'}
+              {payment?.paid_at ? ` · ${formatDateTime(payment.paid_at)}` : ''}
             </AppText>
           </View>
-        ) : cashSelected ? (
-          <View style={styles.cashWrap}>
-            <View style={styles.cashCard}>
-              <View style={styles.cashHeader}>
-                <Ionicons name="cash-outline" size={18} color={theme.colors.statusWarningFg} />
-                <AppText variant="label" tone="warning">
-                  Bayar tunai ke montir
-                </AppText>
-              </View>
-              <AppText variant="body" tone="secondary">
-                Siapkan uang tunai{' '}
-                <AppText variant="label" style={theme.tabularNums}>
-                  {formatIDR(order.price_amount ?? payment?.amount ?? 0)}
-                </AppText>{' '}
-                dan bayar langsung ke {order.mechanic_name ?? 'montir'}. Pembayaran dicatat setelah montir menekan konfirmasi.
+        ) : null}
+      </Surface>
+
+      {order.status === 'payment' ? (
+        cashSelected ? (
+          <Surface variant="default" padding="lg" style={styles.card}>
+            <View style={styles.cashHeader}>
+              <Ionicons name="cash-outline" size={20} color={theme.colors.statusWarningFg} />
+              <AppText variant="title" tone="warning" style={styles.flexCopy}>
+                Bayar tunai langsung ke montir
               </AppText>
-              <View style={styles.cashStatus}>
-                <Ionicons name="time-outline" size={14} color={theme.colors.statusWarningFg} />
-                <AppText variant="caption" tone="warning">
-                  Menunggu konfirmasi montir
-                </AppText>
-              </View>
             </View>
+            <AppText variant="body" tone="secondary">
+              Siapkan uang tunai{' '}
+              <AppText variant="bodyStrong" tabular>
+                {formatIDR(totalAmount)}
+              </AppText>{' '}
+              untuk diserahkan ke {order.mechanic_name ?? 'montir'}. Pesanan otomatis selesai begitu montir mengonfirmasi pembayaran.
+            </AppText>
             <Button
-              label="Ganti ke Pembayaran Online"
-              icon="card-outline"
-              variant="secondary"
+              label="Ganti ke QRIS / E-Wallet"
+              icon="qr-code-outline"
+              variant="outlineBrand"
+              size="md"
+              shape="pill"
               loading={paying}
               onPress={onPayOnline}
             />
-          </View>
+          </Surface>
         ) : (
-          <View style={styles.payActions}>
-            <AppText variant="body" tone="secondary">
-              Bayar dengan QRIS, GoPay, OVO, DANA, atau ShopeePay di halaman aman Xendit. Status pesanan diperbarui otomatis setelah pembayaran berhasil.
-            </AppText>
+          <Surface variant="default" padding="lg" style={styles.card}>
+            <View style={styles.methodHeader}>
+              <AppText variant="title">Pilih metode pembayaran</AppText>
+              <AppText variant="caption" tone="secondary">
+                Pilih QRIS/E-Wallet Xendit atau bayar tunai di lokasi.
+              </AppText>
+            </View>
+
+            <View style={styles.methodList}>
+              <ListRow
+                title="QRIS / E-Wallet (Xendit)"
+                subtitle="GoPay, OVO, DANA, ShopeePay, QRIS instan"
+                customIcon="pay-qris"
+                customIconSize={38}
+                selected={selectedMethod === 'online'}
+                showChevron={false}
+                showDivider={selectedMethod !== 'online' && selectedMethod !== 'cash'}
+                onPress={() => onSelectMethod('online')}
+                style={[styles.methodRow, selectedMethod !== 'online' && styles.methodRowIdle]}
+              />
+              <ListRow
+                title="Tunai ke Montir"
+                subtitle="Bayar langsung dengan uang tunai di lokasi"
+                customIcon="pay-cash"
+                customIconSize={38}
+                selected={selectedMethod === 'cash'}
+                showChevron={false}
+                onPress={() => onSelectMethod('cash')}
+                style={[styles.methodRow, selectedMethod !== 'cash' && styles.methodRowIdle]}
+              />
+            </View>
+
             {payment?.expires_at ? (
               <View style={styles.metaRow}>
                 <Ionicons name="time-outline" size={14} color={theme.colors.textMuted} />
                 <AppText variant="caption" tone="muted">
-                  Link pembayaran berlaku sampai {formatDateTime(payment.expires_at)}
+                  Sesi Xendit aktif hingga {formatDateTime(payment.expires_at)}
                 </AppText>
               </View>
             ) : null}
-            <Button
-              label="Bayar Sekarang"
-              icon="card-outline"
-              variant="primary"
-              size="cta"
-              loading={paying}
-              onPress={onPayOnline}
-            />
+
             {payment?.payment_session_id ? (
               <Button
                 label="Cek Status Pembayaran"
                 icon="refresh-outline"
                 variant="secondary"
+                size="md"
+                shape="pill"
                 loading={checkingPayment}
                 disabled={paying}
                 onPress={onManualCheckPayment}
               />
             ) : null}
-            <Button
-              label="Bayar Tunai ke Montir"
-              icon="cash-outline"
-              variant="secondary"
-              loading={choosingCash}
-              disabled={paying}
-              onPress={onOpenCashConfirm}
-            />
-          </View>
-        )}
-      </Surface>
+          </Surface>
+        )
+      ) : null}
     </View>
   );
 }
@@ -211,84 +235,77 @@ const createStyles = (theme: AppTheme) => ({
     gap: theme.spacing.md,
   },
   card: {
-    gap: theme.spacing.sm,
+    gap: theme.spacing.md,
   },
   headerRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
     gap: theme.spacing.sm,
+    flexWrap: 'wrap' as const,
+  },
+  calloutOnlyNote: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm,
   },
   invoiceRow: {
     flexDirection: 'row' as const,
-    alignItems: 'flex-start' as const,
+    alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
     gap: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.borderSubtle,
+    paddingVertical: theme.spacing.md,
   },
   itemCopy: {
     flex: 1,
     gap: theme.spacing.xxs,
   },
+  itemTitleRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  flexCopy: {
+    flex: 1,
+  },
   totalRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    alignItems: 'baseline' as const,
     justifyContent: 'space-between' as const,
-    paddingTop: theme.spacing.sm,
-  },
-  paymentTop: {
-    flexDirection: 'row' as const,
-    alignItems: 'flex-start' as const,
-    justifyContent: 'space-between' as const,
-    gap: theme.spacing.md,
-  },
-  paymentAmountWrap: {
-    gap: theme.spacing.xxs,
-  },
-  calloutOnlyNote: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
     gap: theme.spacing.sm,
-    backgroundColor: theme.colors.bgSurfaceSubtle,
-    borderRadius: theme.radii.sm,
-    padding: theme.spacing.md,
   },
   paidRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.xs,
-  },
-  cashWrap: {
-    gap: theme.spacing.md,
-  },
-  cashCard: {
-    backgroundColor: theme.colors.statusWarningBg,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.statusWarningBorder,
-    padding: theme.spacing.md,
-    gap: theme.spacing.sm,
+    gap: theme.spacing.xs,
+    backgroundColor: theme.colors.statusSuccessBg,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm,
   },
   cashHeader: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.sm,
   },
-  cashStatus: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+  methodHeader: {
+    gap: theme.spacing.xxs,
+  },
+  methodList: {
     gap: theme.spacing.xs,
   },
-  payActions: {
-    gap: theme.spacing.sm,
+  methodRow: {
+    paddingHorizontal: theme.spacing.sm,
+  },
+  methodRowIdle: {
+    borderWidth: 1.5,
+    borderColor: theme.colors.transparent,
   },
   metaRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.xs,
   },
-  flexCopy: { flex: 1 },
 });

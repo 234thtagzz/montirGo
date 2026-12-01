@@ -5,6 +5,10 @@ import { createRealtimeChannel } from '@/lib/realtime';
 import { readSession } from '@/lib/auth-session';
 import { useForegroundEpoch } from '@/hooks/use-foreground';
 import { supabase } from '@/lib/supabase';
+import {
+  categoryForClientNotificationType,
+  isUrgentClientNotificationType,
+} from './live-order-notification';
 import { prepareNotifications, presentLocalAlert } from './local';
 import { registerPushToken } from './push';
 
@@ -90,15 +94,19 @@ export function ClientAlertsProvider({ children }: { children: ReactNode }) {
           (payload) => {
             if (!active) return;
             const row = payload.new as RawNotificationRow;
+            const requestId =
+              row.related_entity_type === 'service_request'
+                ? (row.related_entity_id ?? null)
+                : null;
             void presentLocalAlert({
               title: row.title ?? 'Notifikasi baru',
               body: row.body ?? null,
               audience: 'client',
               type: row.type ?? null,
-              requestId:
-                row.related_entity_type === 'service_request'
-                  ? (row.related_entity_id ?? null)
-                  : null,
+              requestId,
+              urgent: isUrgentClientNotificationType(row.type),
+              categoryIdentifier: categoryForClientNotificationType(row.type),
+              threadIdentifier: requestId ? `order-${requestId}` : undefined,
             });
           },
         )

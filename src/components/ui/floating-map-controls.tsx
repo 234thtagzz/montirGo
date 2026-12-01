@@ -193,15 +193,19 @@ export function FloatingMapControls({
         pointerEvents="box-none"
         style={[styles.topRow, { paddingTop: insets.top + theme.spacing.sm }]}
       >
-        <View pointerEvents="box-none" style={styles.sideSlot}>
-          {topLeft}
-        </View>
+        {topLeft ? (
+          <View pointerEvents="box-none" style={styles.sideSlot}>
+            {topLeft}
+          </View>
+        ) : null}
         <View pointerEvents="box-none" style={styles.centerSlot}>
           {topCenter}
         </View>
-        <View pointerEvents="box-none" style={[styles.sideSlot, styles.sideRight]}>
-          {topRight}
-        </View>
+        {topRight ? (
+          <View pointerEvents="box-none" style={[styles.sideSlot, styles.sideRight]}>
+            {topRight}
+          </View>
+        ) : null}
       </View>
 
       {bottomLeft || bottomRight ? (
