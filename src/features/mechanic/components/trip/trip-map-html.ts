@@ -467,3 +467,210 @@ export function buildPinPickerMapHtml(
 </body>
 </html>`;
 }
+
+/**
+ * HTML peta full-screen Beranda Client berbasis Leaflet 1.9.4 lokal (Light & Dark Mode)
+ * dengan pin lokasi GPS pengguna + lingkaran radius jangkauan Sky Blue halus.
+ */
+export function buildHomeMapHtml(
+  initialTokens: MapThemeTokens,
+  initialCenter: { lat: number; lng: number },
+  hasGps: boolean,
+): string {
+  const tiles = getTripMapTiles();
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<style>${LEAFLET_CSS}</style>
+<style>
+${sharedMapStyles(initialTokens)}
+  .client-gps-wrap {
+    width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .client-gps-pulse {
+    position: absolute;
+    width: 44px; height: 44px; border-radius: 22px;
+    background: var(--map-accent);
+    opacity: 0.22;
+    animation: mgPulse 2.2s ease-out infinite;
+  }
+  .client-gps-dot {
+    width: 20px; height: 20px; border-radius: 10px;
+    background: var(--map-accent);
+    border: 3px solid var(--map-pin-bg);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    box-sizing: border-box;
+    position: relative;
+    z-index: 2;
+  }
+  @keyframes mgPulse {
+    0% { transform: scale(0.55); opacity: 0.34; }
+    75% { transform: scale(1.1); opacity: 0.08; }
+    100% { transform: scale(1.15); opacity: 0; }
+  }
+  .leaflet-control-attribution { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script>${LEAFLET_JS}</script>
+<script>
+(function () {
+  var TILES = ${JSON.stringify(tiles)};
+  var tokens = ${JSON.stringify(initialTokens)};
+  var START = ${JSON.stringify(initialCenter)};
+  var HAS_GPS = ${hasGps ? 'true' : 'false'};
+  var TOP_INSET = 110;
+  var BOTTOM_INSET = 320;
+  var GPS_ZOOM = 15.5;
+  var DEFAULT_ZOOM = 12;
+
+  function post(payload) {
+    if (window.ReactNativeWebView) {
+      window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+    }
+  }
+
+  if (typeof L === 'undefined') {
+    post({ type: 'error', code: 'leaflet' });
+    return;
+  }
+
+  var mapEl = document.getElementById('map');
+  var map = L.map('map', {
+    zoomControl: false,
+    attributionControl: true,
+    preferCanvas: true,
+    zoomSnap: 0.5,
+    fadeAnimation: true,
+  });
+
+  function tileUrlFor(isDark) {
+    return isDark && TILES.darkUrl ? TILES.darkUrl : TILES.url;
+  }
+
+  var activeTileUrl = tileUrlFor(tokens.isDark);
+  var tileLayer = L.tileLayer(activeTileUrl, {
+    maxZoom: 19,
+    attribution: TILES.attribution,
+    crossOrigin: true,
+  }).addTo(map);
+
+  var userCoords = HAS_GPS ? START : null;
+  var userMarker = null;
+  var radiusCircle = null;
+
+  var clientIcon = L.divIcon({
+    className: '',
+    html: '<div class="client-gps-wrap"><div class="client-gps-pulse"></div><div class="client-gps-dot"></div></div>',
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+  });
+
+  function centerWithOffset(lat, lng, zoom, animate) {
+    var offset = (TOP_INSET - BOTTOM_INSET) / 2;
+    var point = map.project([lat, lng], zoom);
+    var center = map.unproject([point.x, point.y - offset], zoom);
+    map.setView(center, zoom, { animate: !!animate, duration: 0.5 });
+  }
+
+  function applyTheme(next) {
+    tokens = next || tokens;
+    var root = document.documentElement.style;
+    root.setProperty('--map-bg', tokens.canvas);
+    root.setProperty('--map-surface', tokens.surface);
+    root.setProperty('--map-border', tokens.border);
+    root.setProperty('--map-text', tokens.text);
+    root.setProperty('--map-text-muted', tokens.textMuted);
+    root.setProperty('--map-accent', tokens.accent);
+    root.setProperty('--map-accent-fg', tokens.accentFg);
+    root.setProperty('--map-pin-bg', tokens.pinBg);
+    root.setProperty('--map-pin-border', tokens.pinBorder);
+    root.setProperty('--map-halo', tokens.halo);
+
+    var useDarkFilter = Boolean(tokens.isDark && !TILES.darkUrl);
+    mapEl.classList.toggle('map-dark-tiles', useDarkFilter);
+
+    var desiredUrl = tileUrlFor(Boolean(tokens.isDark));
+    if (desiredUrl !== activeTileUrl) {
+      activeTileUrl = desiredUrl;
+      tileLayer.setUrl(desiredUrl);
+    }
+
+    if (radiusCircle) {
+      radiusCircle.setStyle({ color: tokens.accent, fillColor: tokens.accent });
+    }
+  }
+
+  function updateMarkerAndRadius(lat, lng, animate) {
+    userCoords = { lat: lat, lng: lng };
+    if (!userMarker) {
+      userMarker = L.marker([lat, lng], {
+        icon: clientIcon, interactive: false, keyboard: false, zIndexOffset: 200,
+      }).addTo(map);
+    } else {
+      userMarker.setLatLng([lat, lng]);
+    }
+
+    if (!radiusCircle) {
+      radiusCircle = L.circle([lat, lng], {
+        radius: 800,
+        color: tokens.accent,
+        fillColor: tokens.accent,
+        fillOpacity: 0.1,
+        weight: 1.5,
+        dashArray: '6 6',
+        interactive: false,
+      }).addTo(map);
+    } else {
+      radiusCircle.setLatLng([lat, lng]);
+    }
+
+    centerWithOffset(lat, lng, Math.max(map.getZoom() || GPS_ZOOM, GPS_ZOOM), animate);
+  }
+
+  applyTheme(tokens);
+
+  if (HAS_GPS) {
+    map.setView([START.lat, START.lng], GPS_ZOOM, { animate: false });
+    updateMarkerAndRadius(START.lat, START.lng, false);
+  } else {
+    centerWithOffset(START.lat, START.lng, DEFAULT_ZOOM, false);
+  }
+
+  window.HomeMap = {
+    setTheme: function (nextTokens) {
+      applyTheme(nextTokens);
+    },
+    setBottomInset: function (bottom) {
+      if (typeof bottom === 'number' && isFinite(bottom)) {
+        BOTTOM_INSET = bottom;
+      }
+      if (userCoords) {
+        centerWithOffset(userCoords.lat, userCoords.lng, Math.max(map.getZoom() || GPS_ZOOM, GPS_ZOOM), true);
+      }
+    },
+    setUserLocation: function (lat, lng, animate) {
+      if (typeof lat !== 'number' || typeof lng !== 'number') return;
+      updateMarkerAndRadius(lat, lng, animate !== false);
+    },
+    recenter: function () {
+      if (userCoords) {
+        centerWithOffset(userCoords.lat, userCoords.lng, GPS_ZOOM, true);
+      } else {
+        centerWithOffset(START.lat, START.lng, DEFAULT_ZOOM, true);
+      }
+    },
+  };
+
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>`;
+}

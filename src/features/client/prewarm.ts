@@ -116,3 +116,72 @@ export async function prewarmClientHome(): Promise<PrewarmedClientData> {
 
   return inflight;
 }
+
+const GPS_LOCK_TIMEOUT_MS = 6000;
+
+/**
+ * Segarkan posisi GPS client secara aktif (opsional meminta izin lokasi saat user mengetuk Location Pill / Re-center).
+ */
+export async function refreshClientLocation(options?: {
+  requestPermission?: boolean;
+}): Promise<PrewarmedClientData> {
+  try {
+    let perm = await Location.getForegroundPermissionsAsync();
+    if (perm.status !== 'granted' && options?.requestPermission) {
+      perm = await Location.requestForegroundPermissionsAsync();
+    }
+
+    const granted = perm.status === 'granted';
+    const nextPermission: PrewarmedClientData['permissionStatus'] = granted ? 'granted' : 'denied';
+    if (!granted) {
+      state = { ...state, permissionStatus: nextPermission };
+      return state;
+    }
+
+    let position: Location.LocationObject | null = null;
+    try {
+      position = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), GPS_LOCK_TIMEOUT_MS)),
+      ]);
+    } catch {
+      position = null;
+    }
+
+    if (!position) {
+      position = await Location.getLastKnownPositionAsync().catch(() => null);
+    }
+
+    if (!position?.coords) {
+      state = { ...state, permissionStatus: 'granted' };
+      return state;
+    }
+
+    const { latitude, longitude } = position.coords;
+    let resolvedAddress = '';
+    if (Platform.OS !== 'web') {
+      try {
+        const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
+        if (place) {
+          resolvedAddress = [place.street, place.district, place.city].filter(Boolean).join(', ');
+        }
+      } catch {
+        // Reverse geocode opsional.
+      }
+    }
+
+    state = {
+      ...state,
+      permissionStatus: 'granted',
+      location: {
+        lat: latitude,
+        lng: longitude,
+        address: resolvedAddress || state.location?.address || '',
+        updatedAt: Date.now(),
+      },
+    };
+    return state;
+  } catch {
+    return state;
+  }
+}

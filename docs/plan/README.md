@@ -54,7 +54,7 @@ Dokumen ini adalah rencana induk (**editable per-phase**) untuk mentransformasi 
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | [phase-0-foundation-brand.md](./phase-0-foundation-brand.md) | Sky Blue Tokens, Logo/Icon/Splash Baru, Primitif Native Mobile & Shell 4 Tab | `Selesai ✅` |
 | **Phase 1** | [phase-1-welcome-auth.md](./phase-1-welcome-auth.md) | Layar Welcome + Maskot, Login, Choose Role & Register 2 Langkah | `Selesai ✅` |
-| **Phase 2** | [phase-2-client-home-map.md](./phase-2-client-home-map.md) | Beranda Client Map-First + Grab Bottom Sheet + Services | `Draft — Siap Direview` |
+| **Phase 2** | [phase-2-client-home-map.md](./phase-2-client-home-map.md) | Beranda Client Map-First + Grab Bottom Sheet + Services | `Selesai ✅` |
 | **Phase 3** | [phase-3-client-booking-map.md](./phase-3-client-booking-map.md) | Map-First Booking Flow (`request/new`) ala Grab Selection | `Draft — Siap Direview` |
 | **Phase 4** | [phase-4-client-order-tracker-payment.md](./phase-4-client-order-tracker-payment.md) | Live Map Tracker (`requested`–`on_the_way`) + Full-Screen Approval, Payment & Receipt (`arrived`–`paid`) | `Draft — Siap Direview` |
 | **Phase 5** | [phase-5-mechanic-driver-experience.md](./phase-5-mechanic-driver-experience.md) | Pengalaman Montir ala GrabDriver / Uber Driver (Map Home, Incoming Card, Trip, Active Order, Earnings) | `Draft — Siap Direview` |

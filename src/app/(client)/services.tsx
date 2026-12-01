@@ -1,52 +1,55 @@
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons, type IconName } from '@/components/ui/icon';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider, ListRow } from '@/components/ui/list-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { Surface } from '@/components/ui/surface';
+import { EmptyState } from '@/components/ui/state';
 import { AppText } from '@/components/ui/text';
+import { TextField } from '@/components/ui/text-field';
+import { SERVICE_CUSTOM_ICON } from '@/features/client/components/service-grid';
 import { SERVICE_CATEGORIES, type ServiceCategory } from '@/features/service-request/categories';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
-const URGENT_KEYS = ['montir', 'aki', 'ban', 'derek', 'bensin'];
+const URGENT_KEYS = new Set(['montir', 'aki', 'ban', 'derek', 'bensin']);
 
-function CategoryRow({
+function ServiceListItem({
   category,
-  isLast,
+  showDivider,
   onPress,
 }: {
   category: ServiceCategory;
-  isLast?: boolean;
+  showDivider: boolean;
   onPress: () => void;
 }) {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
-  const tonePalette = theme.tones[category.tone];
+  const customIcon = SERVICE_CUSTOM_ICON[category.key];
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={category.label}
+    <ListRow
+      title={category.label}
+      subtitle={category.description}
+      customIcon={customIcon}
+      customIconSize={40}
+      icon={customIcon ? undefined : category.icon}
+      iconTone={customIcon ? undefined : category.tone}
+      showChevron
+      showDivider={showDivider}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, isLast && styles.rowLast, pressed && styles.pressed]}
-    >
-      <View style={[styles.iconBox, { backgroundColor: tonePalette.bg }]}>
-        <Ionicons name={category.icon} size={21} color={tonePalette.fg} />
-      </View>
-      <View style={styles.copy}>
-        <AppText variant="label">{category.label}</AppText>
-        <AppText variant="caption" tone="secondary">
-          {category.description}
-        </AppText>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
-    </Pressable>
+    />
   );
 }
 
+/**
+ * Layar Semua Layanan Client bergaya datar native mobile (`ListRow` + `HairlineDivider` + `CustomIcon` 2.5D)
+ * lengkap dengan pencarian cepat.
+ */
 export default function ServicesScreen() {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const insets = useSafeAreaInsets();
   const router = useRouter();
+  const [query, setQuery] = useState('');
 
   const open = (category: ServiceCategory) => {
     if (category.route === 'vehicles') {
@@ -60,67 +63,132 @@ export default function ServicesScreen() {
     });
   };
 
-  const urgent = SERVICE_CATEGORIES.filter((category) => URGENT_KEYS.includes(category.key));
-  const others = SERVICE_CATEGORIES.filter(
-    (category) => !URGENT_KEYS.includes(category.key) && category.route !== 'services',
+  const normalized = query.trim().toLowerCase();
+
+  const visibleCategories = useMemo(
+    () =>
+      SERVICE_CATEGORIES.filter((category) => {
+        if (category.route === 'services') return false;
+        if (!normalized) return true;
+        return (
+          category.label.toLowerCase().includes(normalized) ||
+          category.description.toLowerCase().includes(normalized) ||
+          category.key.toLowerCase().includes(normalized)
+        );
+      }),
+    [normalized],
+  );
+
+  const urgent = useMemo(
+    () => visibleCategories.filter((category) => URGENT_KEYS.has(category.key)),
+    [visibleCategories],
+  );
+  const others = useMemo(
+    () => visibleCategories.filter((category) => !URGENT_KEYS.has(category.key)),
+    [visibleCategories],
   );
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Layanan" subtitle="Pilih bantuan yang kamu butuhkan" />
+      <ScreenHeader
+        title="Semua Layanan"
+        subtitle="Pilih bantuan yang kamu butuhkan"
+        variant={theme.isDark ? 'canvas' : 'surface'}
+        showDivider
+      />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Surface variant="default" padding="md" style={styles.note}>
-          <View style={styles.noteIcon}>
-            <Ionicons name="information-circle-outline" size={18} color={theme.colors.statusInfoFg} />
+      <View style={styles.searchWrap}>
+        <TextField
+          variant="filled"
+          leftIcon="search-outline"
+          placeholder="Cari layanan, mis. aki, ban, atau derek…"
+          value={query}
+          onChangeText={setQuery}
+          returnKeyType="search"
+          autoCorrect={false}
+          rightAccessory={
+            query.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hapus pencarian"
+                hitSlop={8}
+                onPress={() => setQuery('')}
+                style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="close-circle" size={18} color={theme.colors.textMuted} />
+              </Pressable>
+            ) : undefined
+          }
+        />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, theme.spacing.xl) + theme.spacing.lg },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {visibleCategories.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <EmptyState
+              icon="search-outline"
+              message={`Tidak ada layanan untuk "${query.trim()}"`}
+              hint="Coba kata kunci lain atau pilih Mogok / Mesin untuk menjelaskan keluhanmu."
+              actionLabel="Reset Pencarian"
+              onPressAction={() => setQuery('')}
+            />
           </View>
-          <AppText variant="caption" tone="secondary" style={styles.flexCopy}>
-            Setiap layanan membuka form permintaan 3 ketukan dengan Biaya Panggil Pasti yang transparan.
-          </AppText>
-        </Surface>
+        ) : (
+          <>
+            {urgent.length > 0 ? (
+              <View style={styles.group}>
+                <AppText variant="overline" tone="muted" style={styles.groupTitle}>
+                  DARURAT DI LOKASI
+                </AppText>
+                <HairlineDivider />
+                {urgent.map((category, index) => (
+                  <ServiceListItem
+                    key={category.key}
+                    category={category}
+                    showDivider={index < urgent.length - 1}
+                    onPress={() => open(category)}
+                  />
+                ))}
+              </View>
+            ) : null}
 
-        <SectionLabel icon="alert-circle-outline" label="DARURAT DI LOKASI" />
-        <Surface variant="default" padding="none" style={styles.group}>
-          {urgent.map((category, index) => (
-            <CategoryRow
-              key={category.key}
-              category={category}
-              isLast={index === urgent.length - 1}
-              onPress={() => open(category)}
-            />
-          ))}
-        </Surface>
+            {others.length > 0 ? (
+              <View style={styles.group}>
+                <AppText variant="overline" tone="muted" style={styles.groupTitle}>
+                  PERAWATAN & LAINNYA
+                </AppText>
+                <HairlineDivider />
+                {others.map((category, index) => (
+                  <ServiceListItem
+                    key={category.key}
+                    category={category}
+                    showDivider={index < others.length - 1}
+                    onPress={() => open(category)}
+                  />
+                ))}
+              </View>
+            ) : null}
 
-        <SectionLabel icon="build-outline" label="PERAWATAN & LAINNYA" />
-        <Surface variant="default" padding="none" style={styles.group}>
-          {others.map((category, index) => (
-            <CategoryRow
-              key={category.key}
-              category={category}
-              isLast={index === others.length - 1}
-              onPress={() => open(category)}
-            />
-          ))}
-        </Surface>
-
-        <AppText variant="caption" tone="muted" style={styles.footnote}>
-          Butuh bantuan di luar daftar ini? Pilih “Mogok / Mesin” dan jelaskan keluhanmu.
-        </AppText>
+            <View style={styles.noteBanner}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={18}
+                color={theme.colors.textBrand}
+              />
+              <AppText variant="caption" tone="secondary" style={styles.flexCopy}>
+                Semua layanan memakai Biaya Panggil Pasti transparan dan estimasi biaya perbaikan wajib kamu setujui sebelum dikerjakan.
+              </AppText>
+            </View>
+          </>
+        )}
       </ScrollView>
-    </View>
-  );
-}
-
-function SectionLabel({ icon, label }: { icon: IconName; label: string }) {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
-  return (
-    <View style={styles.sectionRow}>
-      <Ionicons name={icon} size={13} color={theme.colors.textMuted} />
-      <AppText variant="overline" tone="muted">
-        {label}
-      </AppText>
-      <View style={styles.sectionLine} />
     </View>
   );
 }
@@ -128,69 +196,47 @@ function SectionLabel({ icon, label }: { icon: IconName; label: string }) {
 const createStyles = (theme: AppTheme) => ({
   screen: {
     flex: 1,
-    backgroundColor: theme.colors.bgCanvas,
+    backgroundColor: theme.isDark ? theme.colors.bgCanvas : theme.colors.bgSurface,
+  },
+  searchWrap: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.sm,
+  },
+  clearBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   content: {
     paddingHorizontal: theme.spacing.screenPadding,
-    paddingBottom: theme.spacing.xxxl,
-  },
-  note: {
-    flexDirection: 'row' as const,
-    gap: theme.spacing.sm,
-    alignItems: 'center' as const,
-    marginTop: theme.spacing.xs,
-  },
-  noteIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.statusInfoBg,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  flexCopy: { flex: 1 },
-  sectionRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.xs,
-    marginTop: theme.spacing.xl,
-    marginBottom: theme.spacing.sm,
-  },
-  sectionLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: theme.colors.borderSubtle,
+    paddingTop: theme.spacing.xs,
+    gap: theme.spacing.xl,
   },
   group: {
-    overflow: 'hidden' as const,
+    gap: theme.spacing.xs,
   },
-  row: {
+  groupTitle: {
+    marginBottom: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xs,
+  },
+  emptyWrap: {
+    paddingTop: theme.spacing.xxl,
+  },
+  noteBanner: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
+    alignItems: 'flex-start' as const,
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderRadius: theme.radii.md,
+    borderCurve: theme.components.card.borderCurve,
     padding: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.borderSubtle,
-    minHeight: 68,
   },
-  rowLast: {
-    borderBottomWidth: 0,
-  },
-  pressed: { opacity: 0.78 },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: theme.radii.sm,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  copy: {
+  flexCopy: {
     flex: 1,
-    gap: theme.spacing.xxs,
-  },
-  footnote: {
-    marginTop: theme.spacing.xl,
-    textAlign: 'center' as const,
-    paddingHorizontal: theme.spacing.lg,
   },
 });

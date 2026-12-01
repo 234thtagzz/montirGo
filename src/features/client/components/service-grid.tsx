@@ -1,8 +1,17 @@
 import { Pressable, View } from 'react-native';
-import { Ionicons } from '@/components/ui/icon';
+import { CustomIcon, type ServiceIconName } from '@/components/ui/custom-icon';
 import { AppText } from '@/components/ui/text';
 import type { ServiceCategory } from '@/features/service-request/categories';
-import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
+import { useThemedStyles, type AppTheme } from '@/theme';
+
+export const SERVICE_CUSTOM_ICON: Record<string, ServiceIconName> = {
+  ban: 'ban',
+  aki: 'aki',
+  montir: 'montir',
+  derek: 'derek',
+  bensin: 'bensin',
+  servis: 'servis',
+};
 
 interface ServiceGridProps {
   categories: ServiceCategory[];
@@ -10,45 +19,39 @@ interface ServiceGridProps {
 }
 
 /**
- * Triase Visual 2x3: 6 kategori darurat berikon besar & target sentuh lapang
- * agar pengendara bisa langsung memilih jenis bantuan dalam 1 ketukan.
+ * Grid layanan cepat 3x2 bergaya Grab/Gojek tanpa border kotak berat.
+ * Memakai 6 CustomIcon Soft 2.5D di atas squircle lembut agar langsung 1-tap di thumb zone.
  */
 export function ServiceGrid({ categories, onPressCategory }: ServiceGridProps) {
-  const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
     <View style={styles.grid}>
       {categories.map((category) => {
-        const tonePalette = theme.tones[category.tone];
+        const iconName: ServiceIconName = SERVICE_CUSTOM_ICON[category.key] ?? 'montir';
         return (
           <Pressable
             key={category.key}
             accessibilityRole="button"
             accessibilityLabel={`${category.label}: ${category.description}`}
             onPress={() => onPressCategory(category)}
-            style={({ pressed }) => [
-              styles.card,
-              theme.elevation.card,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
           >
-            <View
-              style={[
-                styles.iconBox,
-                {
-                  backgroundColor: tonePalette.bg,
-                  borderColor: tonePalette.border,
-                },
-              ]}
+            <CustomIcon
+              name={iconName}
+              size={38}
+              badge="squircle"
+              badgeSize={56}
+              badgeTone="brand"
+            />
+            <AppText
+              variant="caption"
+              tone="primary"
+              align="center"
+              numberOfLines={2}
+              style={styles.label}
             >
-              <Ionicons name={category.icon} size={22} color={tonePalette.fg} />
-            </View>
-            <AppText variant="label" numberOfLines={1}>
               {category.label}
-            </AppText>
-            <AppText variant="caption" tone="muted" numberOfLines={2}>
-              {category.description}
             </AppText>
           </Pressable>
         );
@@ -62,28 +65,25 @@ const createStyles = (theme: AppTheme) => ({
     flexDirection: 'row' as const,
     flexWrap: 'wrap' as const,
     justifyContent: 'space-between' as const,
-    gap: theme.spacing.sm,
+    rowGap: theme.spacing.md,
   },
-  card: {
-    width: '48.5%' as const,
-    minHeight: 112,
-    backgroundColor: theme.colors.bgSurface,
-    borderRadius: theme.radii.lg,
-    borderCurve: theme.components.card.borderCurve,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    padding: theme.spacing.md,
-    gap: theme.spacing.xs,
-  },
-  iconBox: {
-    width: 44,
-    height: 44,
+  tile: {
+    width: '31.5%' as const,
+    minHeight: 88,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-start' as const,
+    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xxs,
     borderRadius: theme.radii.md,
     borderCurve: theme.components.card.borderCurve,
-    borderWidth: 1,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginBottom: theme.spacing.xxs,
+    gap: theme.spacing.xs,
   },
-  pressed: { opacity: 0.78 },
+  label: {
+    fontFamily: theme.fontFamily.semibold,
+    lineHeight: 16,
+  },
+  pressed: {
+    opacity: 0.72,
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+  },
 });
