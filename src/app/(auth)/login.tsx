@@ -1,25 +1,39 @@
-import { useState } from 'react';
-import { View } from 'react-native';
-import { Link, useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/button';
 import { AppText } from '@/components/ui/text';
+import type { TextFieldRef } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast';
 import { AuthField } from '@/features/auth/components/auth-field';
 import { AuthScreen } from '@/features/auth/components/auth-screen';
 import { getAuthErrorMessage, useAuth } from '@/features/auth/service';
 import { useThemedStyles, type AppTheme } from '@/theme';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Layar Login native mobile (full-bleed datar, input filled, pill CTA di thumb zone).
+ * Catatan: Fitur "Lupa kata sandi?" sengaja ditunda (terdokumentasi di docs/plan/phase-1-welcome-auth.md).
+ */
 export default function LoginScreen() {
   const styles = useThemedStyles(createStyles);
   const { showToast } = useToast();
+  const { login } = useAuth();
+  const router = useRouter();
+
+  const passwordRef = useRef<TextFieldRef>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
-  const router = useRouter();
 
-  const emailError = !email.trim() ? 'Email wajib diisi.' : null;
+  const trimmedEmail = email.trim();
+  const emailError = !trimmedEmail
+    ? 'Email wajib diisi.'
+    : !EMAIL_RE.test(trimmedEmail)
+      ? 'Masukkan format email yang valid.'
+      : null;
   const passwordError = !password ? 'Kata sandi wajib diisi.' : null;
 
   const handleLogin = async () => {
@@ -28,7 +42,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      const { user } = await login({ email: email.trim().toLowerCase(), password });
+      const { user } = await login({ email: trimmedEmail.toLowerCase(), password });
       if (user.role === 'ADMIN') {
         router.replace('/(auth)/admin-only');
       } else if (user.role === 'MONTIR') {
@@ -49,8 +63,39 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen
-      title="Masuk ke akun"
-      subtitle="Gunakan email dan kata sandi yang terdaftar untuk melanjutkan."
+      showBack
+      backFallback="/(auth)/welcome"
+      title="Selamat datang kembali"
+      subtitle="Masuk dengan akun MontirGo kamu untuk melanjutkan."
+      footer={
+        <>
+          <Button
+            label="Masuk"
+            trailingIcon="arrow-forward"
+            shape="pill"
+            size="cta"
+            fullWidth
+            loading={loading}
+            onPress={() => void handleLogin()}
+          />
+          <View style={styles.switchRow}>
+            <AppText variant="body" tone="secondary">
+              Belum punya akun?
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Daftar akun baru"
+              hitSlop={8}
+              onPress={() => router.push('/(auth)/choose-role')}
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <AppText variant="bodyStrong" tone="brand">
+                Daftar sekarang
+              </AppText>
+            </Pressable>
+          </View>
+        </>
+      }
     >
       <AuthField
         label="Email"
@@ -64,10 +109,13 @@ export default function LoginScreen() {
         keyboardType="email-address"
         textContentType="emailAddress"
         returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
         error={emailError}
         showError={submitted}
       />
       <AuthField
+        inputRef={passwordRef}
         label="Kata sandi"
         icon="lock-closed-outline"
         required
@@ -83,42 +131,19 @@ export default function LoginScreen() {
         showError={submitted}
         onSubmitEditing={() => void handleLogin()}
       />
-
-      <Button
-        label="Masuk"
-        icon="log-in-outline"
-        size="cta"
-        loading={loading}
-        onPress={() => void handleLogin()}
-      />
-
-      <View style={styles.footer}>
-        <AppText variant="body" tone="secondary">
-          Belum punya akun?
-        </AppText>
-        <Link href="/(auth)/register" style={styles.link}>
-          Daftar sekarang
-        </Link>
-      </View>
     </AuthScreen>
   );
 }
 
 const createStyles = (theme: AppTheme) => ({
-  footer: {
+  switchRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: theme.spacing.xs,
-    marginTop: theme.spacing.lg,
-    paddingTop: theme.spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
+    paddingTop: theme.spacing.xs,
   },
-  link: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: theme.colors.actionPrimaryAltBg,
+  pressed: {
+    opacity: 0.7,
   },
 });

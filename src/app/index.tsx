@@ -6,7 +6,7 @@ import { getSessionUser } from '@/features/auth/service';
 import { SessionUnavailableError } from '@/lib/auth-session';
 
 type Target =
-  | '/(auth)/login'
+  | '/(auth)/welcome'
   | '/(auth)/admin-only'
   | '/(client)/(tabs)'
   | '/(mechanic)/(tabs)';
@@ -32,7 +32,7 @@ export default function RootIndex() {
         }),
       ]);
       if (!user) {
-        setTarget('/(auth)/login');
+        setTarget('/(auth)/welcome');
         return;
       }
       if (user.role === 'ADMIN') {
@@ -47,7 +47,7 @@ export default function RootIndex() {
         setNetworkError(true);
         return;
       }
-      setTarget('/(auth)/login');
+      setTarget('/(auth)/welcome');
     } finally {
       if (timer) clearTimeout(timer);
     }

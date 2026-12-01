@@ -46,6 +46,7 @@ Pemilih tema 3 arah (`Ikuti Sistem` / `Terang` / `Gelap`) yang terhubung langsun
 ### `Button` (`src/components/ui/button.tsx`)
 - **Variants**:
   - `'primary'` (`#0275C2` Light / `#38BDF8` Dark — Sky Blue WCAG AA)
+  - `'outlineBrand'` (border & teks Sky Blue untuk aksi sekunder setara seperti `Daftar Akun`)
   - `'emergency'` (`#C2410C` Light / `#FB923C` Dark — khusus badge/CTA darurat)
   - `'secondary'`, `'ghost'`, `'danger'`, `'dangerSubtle'`, `'whatsapp'`
   - Alias kompatibilitas sementara: `'ink'` -> `'primary'`, `'volt'` -> `'emergency'`
@@ -53,8 +54,8 @@ Pemilih tema 3 arah (`Ikuti Sistem` / `Terang` / `Gelap`) yang terhubung langsun
 - **Shapes & Icons**: `shape?: 'rounded' | 'pill'` (kapsul penuh ala Grab/Welcome), `icon`, `trailingIcon`, `fullWidth`.
 
 ### `TextField` (`src/components/ui/text-field.tsx`)
-Input teks dengan border `>= 3:1`, focus ring, dan validasi inline pasca-blur / submit.
-- **Props**: `label`, `hint`, `error`, `touched`, `showError`, `required`, `leftIcon`, `rightAccessory`, plus semua `TextInputProps`.
+Input teks dengan border `>= 3:1`, focus ring Sky Blue, dan validasi inline pasca-blur / submit.
+- **Props**: `variant?: 'outlined' | 'filled'` (`'filled'` tinggi `54px` dengan latar `bgSurfaceSubtle` khas aplikasi mobile), `label`, `labelRight` (mis. counter `0/16`), `hint`, `error`, `touched`, `showError`, `required`, `leftIcon`, `rightAccessory`, `inputRef`, plus semua `TextInputProps`.
 - Pesan error muncul saat `error && (blurred || touched || showError)` dengan `accessibilityLiveRegion="polite"`.
 
 ### `Chip` (`src/components/ui/chip.tsx`)

@@ -48,6 +48,12 @@ export interface ThemeColors {
   readonly actionSecondaryBg: string;
   readonly actionSecondaryFg: string;
   readonly actionSecondaryBorder: string;
+  readonly actionOutlineBrandBg: string;
+  readonly actionOutlineBrandFg: string;
+  readonly actionOutlineBrandBorder: string;
+  readonly welcomeHeroBg: string;
+  readonly welcomeSheetBg: string;
+  readonly welcomeHaloBg: string;
   readonly actionDangerBg: string;
   readonly actionDangerFg: string;
   readonly actionDangerSubtleBg: string;
@@ -123,6 +129,12 @@ const LIGHT_COLORS: ThemeColors = {
   actionSecondaryBg: Palette.white,
   actionSecondaryFg: Palette.slate[900],
   actionSecondaryBorder: Palette.slate[450],
+  actionOutlineBrandBg: Palette.white,
+  actionOutlineBrandFg: Palette.sky[700],
+  actionOutlineBrandBorder: Palette.sky[600],
+  welcomeHeroBg: Palette.sky[100],
+  welcomeSheetBg: Palette.white,
+  welcomeHaloBg: Palette.sky[50],
   actionDangerBg: Palette.red[700],
   actionDangerFg: Palette.white,
   actionDangerSubtleBg: Palette.red[50],
@@ -198,6 +210,12 @@ const DARK_COLORS: ThemeColors = {
   actionSecondaryBg: Palette.slate[800],
   actionSecondaryFg: Palette.slate[50],
   actionSecondaryBorder: Palette.slate[500],
+  actionOutlineBrandBg: Palette.transparent,
+  actionOutlineBrandFg: Palette.sky[400],
+  actionOutlineBrandBorder: Palette.sky[400],
+  welcomeHeroBg: Palette.navy[950],
+  welcomeSheetBg: Palette.slate[950],
+  welcomeHaloBg: Palette.sky[950],
   actionDangerBg: Palette.red[400],
   actionDangerFg: Palette.slate[950],
   actionDangerSubtleBg: Palette.red[950],
@@ -395,25 +413,13 @@ function buildElevation(
   };
 }
 
-/** Token khusus untuk layar boot gelap (konsisten di Light/Dark agar tidak berkedip saat splash). */
+/** Token khusus untuk layar boot solid Sky Blue (menyambung mulus dari splash native app.json). */
 export const BootTokens = {
-  bg: Palette.slate[950],
-  surface: Palette.darkSurface,
-  surfaceBorder: Palette.overlayBorderLight,
-  surfaceOverlay: Palette.overlaySubtleLight,
-  track: Palette.overlayTrackLight,
+  bg: Palette.sky.brandSplash,
+  auraBg: Palette.bootAuraLight,
   text: Palette.white,
-  textMuted: Palette.slate[300],
-  accent: Palette.sky[400],
-  emergency: Palette.orange[400],
-  glowBlueStart: Palette.overlayBlueGlow,
-  glowBlueEnd: Palette.overlayBlueClear,
-  glowOrangeStart: Palette.overlayOrangeGlow,
-  glowOrangeEnd: Palette.overlayOrangeClear,
-  vignetteStart: Palette.overlayVignetteStart,
-  vignetteEnd: Palette.overlayVignetteEnd,
-  logoTileBg: Palette.white,
-  shadow: Palette.black,
+  textMuted: Palette.bootTextMuted,
+  dot: Palette.white,
 } as const;
 
 export interface AppTheme {

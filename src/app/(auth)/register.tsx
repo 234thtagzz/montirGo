@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '@/components/ui/button';
-import { Ionicons, type IconName } from '@/components/ui/icon';
+import { Ionicons } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
+import type { TextFieldRef } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast';
 import { AuthField } from '@/features/auth/components/auth-field';
 import { AuthScreen } from '@/features/auth/components/auth-screen';
@@ -12,26 +13,14 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const ROLE_OPTIONS: {
-  key: UserRole;
-  title: string;
-  description: string;
-  icon: IconName;
-}[] = [
-  {
-    key: 'CLIENT',
-    title: 'Client',
-    description: 'Butuh bantuan montir',
-    icon: 'car-sport-outline',
-  },
-  {
-    key: 'MONTIR',
-    title: 'Montir',
-    description: 'Tawarkan jasa bantuan',
-    icon: 'construct-outline',
-  },
-];
+type RegisterStep = 1 | 2 | 'verify_email';
 
+/**
+ * Alur pendaftaran bertahap 2 langkah bergaya native mobile:
+ * - Step 1: Akun (Nama Lengkap, Email, Kata Sandi + indikator minimal 6 karakter)
+ * - Step 2: Identitas (No. WhatsApp opsional + KTP 16 digit dengan counter 0/16)
+ * - Pasca-daftar: langsung masuk ke Beranda jika sesi aktif, atau layar "Cek Email Kamu".
+ */
 export default function RegisterScreen() {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -40,59 +29,72 @@ export default function RegisterScreen() {
   const initialRole: UserRole =
     typeof params.role === 'string' && params.role.toUpperCase() === 'MONTIR' ? 'MONTIR' : 'CLIENT';
 
+  const emailRef = useRef<TextFieldRef>(null);
+  const passwordRef = useRef<TextFieldRef>(null);
+  const ktpRef = useRef<TextFieldRef>(null);
+
+  const [step, setStep] = useState<RegisterStep>(1);
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [identityNumber, setIdentityNumber] = useState('');
-  const [role, setRole] = useState<UserRole>(initialRole);
-  const [submitted, setSubmitted] = useState(false);
+  const [step1Submitted, setStep1Submitted] = useState(false);
+  const [step2Submitted, setStep2Submitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const router = useRouter();
 
   const nameError = !name.trim() ? 'Nama lengkap wajib diisi.' : null;
   const emailError = !EMAIL_RE.test(email.trim()) ? 'Masukkan alamat email yang valid.' : null;
+  const passwordError = password.length < 6 ? 'Kata sandi minimal 6 karakter.' : null;
   const identityError = !/^\d{16}$/.test(identityNumber)
     ? 'Nomor identitas (KTP) wajib diisi 16 digit angka.'
     : null;
-  const passwordError = password.length < 6 ? 'Kata sandi minimal 6 karakter.' : null;
+
+  const passwordValid = password.length >= 6;
+  const ktpCount = identityNumber.length;
+  const ktpComplete = ktpCount === 16;
+  const roleLabel = role === 'MONTIR' ? 'Mitra Montir' : 'Pelanggan';
+
+  const toggleRole = () => {
+    setRole((prev) => (prev === 'MONTIR' ? 'CLIENT' : 'MONTIR'));
+  };
+
+  const handleNextStep = () => {
+    setStep1Submitted(true);
+    if (nameError || emailError || passwordError) return;
+    setStep(2);
+  };
 
   const handleRegister = async () => {
-    setSubmitted(true);
-    if (nameError || emailError || identityError || passwordError) {
-      showToast({
-        tone: 'warning',
-        title: 'Periksa formulir',
-        message: nameError ?? emailError ?? identityError ?? passwordError ?? 'Lengkapi kolom wajib.',
-      });
-      return;
-    }
+    setStep2Submitted(true);
+    if (identityError) return;
 
     setLoading(true);
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       const { user, needsConfirmation } = await register({
         name: name.trim(),
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         password,
         phone: phone.trim(),
         identityNumber,
         role,
       });
+
       if (needsConfirmation || !user) {
-        showToast({
-          tone: 'info',
-          title: 'Cek email kamu',
-          message: 'Akun dibuat. Verifikasi email terlebih dahulu lalu login.',
-        });
-      } else {
-        showToast({
-          tone: 'success',
-          title: 'Pendaftaran berhasil',
-          message: `Akun ${user.role === 'MONTIR' ? 'Montir' : 'Client'} siap digunakan.`,
-        });
+        setStep('verify_email');
+        return;
       }
-      router.replace('/(auth)/login');
+
+      showToast({
+        tone: 'success',
+        title: 'Selamat datang di MontirGo!',
+        message: `Akun ${user.role === 'MONTIR' ? 'Mitra Montir' : 'Pelanggan'} kamu sudah siap.`,
+      });
+      router.replace(user.role === 'MONTIR' ? '/(mechanic)/(tabs)' : '/(client)/(tabs)');
     } catch (error) {
       showToast({
         tone: 'danger',
@@ -104,85 +106,208 @@ export default function RegisterScreen() {
     }
   };
 
+  if (step === 'verify_email') {
+    return (
+      <AuthScreen
+        showBack={false}
+        title="Cek email kamu"
+        subtitle="Kami sudah mengirim tautan verifikasi untuk mengaktifkan akun MontirGo kamu."
+        footer={
+          <Button
+            label="Lanjut ke Masuk"
+            trailingIcon="arrow-forward"
+            shape="pill"
+            size="cta"
+            fullWidth
+            onPress={() => router.replace('/(auth)/login')}
+          />
+        }
+      >
+        <View style={styles.verifyWrap}>
+          <View style={styles.verifyBadge}>
+            <Ionicons name="mail-unread-outline" size={34} color={theme.colors.textBrand} />
+          </View>
+          <View style={styles.verifyEmailBox}>
+            <AppText variant="caption" tone="secondary" align="center">
+              Tautan dikirim ke
+            </AppText>
+            <AppText variant="title" tone="primary" align="center">
+              {email.trim().toLowerCase()}
+            </AppText>
+          </View>
+          <AppText variant="body" tone="secondary" align="center">
+            Buka inbox atau folder spam, ketuk tautan konfirmasi, lalu masuk kembali menggunakan email dan kata sandi yang baru dibuat.
+          </AppText>
+        </View>
+      </AuthScreen>
+    );
+  }
+
+  const rolePill = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Peran dipilih ${roleLabel}. Ketuk untuk mengganti peran.`}
+      onPress={toggleRole}
+      style={({ pressed }) => [styles.rolePill, pressed && styles.pressed]}
+    >
+      <Ionicons
+        name={role === 'MONTIR' ? 'construct-outline' : 'car-sport-outline'}
+        size={14}
+        color={theme.colors.textBrand}
+      />
+      <AppText variant="caption" tone="brand">
+        {roleLabel}
+      </AppText>
+      <Ionicons name="swap-horizontal" size={14} color={theme.colors.textBrand} />
+    </Pressable>
+  );
+
+  if (step === 1) {
+    return (
+      <AuthScreen
+        showBack
+        backFallback="/(auth)/choose-role"
+        eyebrow="LANGKAH 1 DARI 2"
+        progress={0.5}
+        topRight={rolePill}
+        title="Buat akun baru"
+        subtitle="Isi data masuk utamamu terlebih dahulu."
+        footer={
+          <>
+            <Button
+              label="Lanjutkan"
+              trailingIcon="arrow-forward"
+              shape="pill"
+              size="cta"
+              fullWidth
+              onPress={handleNextStep}
+            />
+            <View style={styles.switchRow}>
+              <AppText variant="body" tone="secondary">
+                Sudah punya akun?
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Masuk ke akun"
+                hitSlop={8}
+                onPress={() => router.replace('/(auth)/login')}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <AppText variant="bodyStrong" tone="brand">
+                  Masuk
+                </AppText>
+              </Pressable>
+            </View>
+          </>
+        }
+      >
+        <AuthField
+          label="Nama lengkap"
+          icon="person-outline"
+          required
+          placeholder="Contoh: Budi Santoso"
+          value={name}
+          onChangeText={setName}
+          autoComplete="name"
+          textContentType="name"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => emailRef.current?.focus()}
+          error={nameError}
+          showError={step1Submitted}
+        />
+
+        <AuthField
+          inputRef={emailRef}
+          label="Email"
+          icon="mail-outline"
+          required
+          placeholder="nama@email.com"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          error={emailError}
+          showError={step1Submitted}
+        />
+
+        <View style={styles.passwordGroup}>
+          <AuthField
+            inputRef={passwordRef}
+            label="Kata sandi"
+            icon="lock-closed-outline"
+            required
+            placeholder="Minimal 6 karakter"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="done"
+            onSubmitEditing={handleNextStep}
+            error={passwordError}
+            showError={step1Submitted}
+          />
+          <View style={styles.ruleRow}>
+            <Ionicons
+              name={passwordValid ? 'checkmark-circle' : 'ellipse-outline'}
+              size={16}
+              color={passwordValid ? theme.colors.statusSuccessFg : theme.colors.textMuted}
+            />
+            <AppText variant="caption" tone={passwordValid ? 'success' : 'muted'}>
+              Minimal 6 karakter
+            </AppText>
+          </View>
+        </View>
+      </AuthScreen>
+    );
+  }
+
   return (
     <AuthScreen
       showBack
-      title="Buat akun baru"
-      subtitle="Pilih peranmu, lalu lengkapi data untuk mulai menggunakan MontirGo."
+      onBack={() => setStep(1)}
+      eyebrow="LANGKAH 2 DARI 2"
+      progress={1}
+      topRight={rolePill}
+      title="Kontak & verifikasi"
+      subtitle="Nomor KTP melindungi keamanan transaksi bagi pelanggan dan montir."
+      footer={
+        <>
+          <Button
+            label="Buat Akun"
+            trailingIcon="checkmark"
+            shape="pill"
+            size="cta"
+            fullWidth
+            loading={loading}
+            onPress={() => void handleRegister()}
+          />
+          <View style={styles.switchRow}>
+            <AppText variant="body" tone="secondary">
+              Sudah punya akun?
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Masuk ke akun"
+              hitSlop={8}
+              onPress={() => router.replace('/(auth)/login')}
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <AppText variant="bodyStrong" tone="brand">
+                Masuk
+              </AppText>
+            </Pressable>
+          </View>
+        </>
+      }
     >
-      <View style={styles.block}>
-        <AppText variant="label">Daftar sebagai</AppText>
-        <View style={styles.roleRow}>
-          {ROLE_OPTIONS.map((option) => {
-            const active = role === option.key;
-            return (
-              <Pressable
-                key={option.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Daftar sebagai ${option.title}`}
-                onPress={() => setRole(option.key)}
-                style={({ pressed }) => [
-                  styles.roleCard,
-                  active && styles.roleCardActive,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={[styles.roleIcon, active && styles.roleIconActive]}>
-                  <Ionicons
-                    name={option.icon}
-                    size={18}
-                    color={
-                      active ? theme.colors.actionPrimaryFg : theme.colors.textSecondary
-                    }
-                  />
-                </View>
-                {active ? (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={theme.colors.actionPrimaryAltBg}
-                    style={styles.roleCheck}
-                  />
-                ) : null}
-                <AppText variant="label">{option.title}</AppText>
-                <AppText variant="caption" tone="secondary">
-                  {option.description}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <AuthField
-        label="Nama lengkap"
-        icon="person-outline"
-        required
-        placeholder="Contoh: Budi Santoso"
-        value={name}
-        onChangeText={setName}
-        autoComplete="name"
-        textContentType="name"
-        returnKeyType="next"
-        error={nameError}
-        showError={submitted}
-      />
-      <AuthField
-        label="Email"
-        icon="mail-outline"
-        required
-        placeholder="nama@email.com"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        returnKeyType="next"
-        error={emailError}
-        showError={submitted}
-      />
       <AuthField
         label="Nomor WhatsApp (opsional)"
         icon="logo-whatsapp"
@@ -193,113 +318,108 @@ export default function RegisterScreen() {
         keyboardType="phone-pad"
         textContentType="telephoneNumber"
         returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => ktpRef.current?.focus()}
+        hint="Memudahkan koordinasi cepat saat bantuan darurat berlangsung."
       />
+
       <AuthField
-        label="Nomor identitas (KTP)"
+        inputRef={ktpRef}
+        label="Nomor Identitas (KTP)"
+        labelRight={
+          <AppText variant="caption" tone={ktpComplete ? 'success' : 'muted'} tabular>
+            {ktpCount}/16
+          </AppText>
+        }
         icon="card-outline"
         required
-        placeholder="16 digit sesuai KTP"
+        placeholder="Masukkan 16 digit sesuai KTP"
         value={identityNumber}
         onChangeText={(text) => setIdentityNumber(text.replace(/\D/g, '').slice(0, 16))}
         autoComplete="off"
         keyboardType="number-pad"
         maxLength={16}
-        returnKeyType="next"
-        error={identityError}
-        showError={submitted}
-      />
-      <AuthField
-        label="Kata sandi"
-        icon="lock-closed-outline"
-        required
-        placeholder="Minimal 6 karakter"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        autoComplete="new-password"
-        textContentType="newPassword"
         returnKeyType="done"
-        error={passwordError}
-        showError={submitted}
         onSubmitEditing={() => void handleRegister()}
+        error={identityError}
+        showError={step2Submitted}
       />
 
-      <Button
-        label="Daftar"
-        icon="person-add-outline"
-        size="cta"
-        loading={loading}
-        onPress={() => void handleRegister()}
-      />
-
-      <View style={styles.footer}>
-        <AppText variant="body" tone="secondary">
-          Sudah punya akun?
+      <View style={styles.privacyNote}>
+        <Ionicons name="shield-checkmark-outline" size={18} color={theme.colors.textBrand} />
+        <AppText variant="caption" tone="secondary" style={styles.flexCopy}>
+          Nomor identitas disimpan aman secara permanen dan hanya digunakan untuk verifikasi keamanan akun MontirGo.
         </AppText>
-        <Link href="/(auth)/login" style={styles.link}>
-          Masuk
-        </Link>
       </View>
     </AuthScreen>
   );
 }
 
 const createStyles = (theme: AppTheme) => ({
-  block: {
-    gap: theme.spacing.sm,
-  },
-  roleRow: {
+  rolePill: {
     flexDirection: 'row' as const,
-    gap: theme.spacing.sm,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    minHeight: 36,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderWidth: 1,
+    borderColor: theme.colors.brandBorderSubtle,
   },
-  roleCard: {
-    flex: 1,
+  passwordGroup: {
+    gap: theme.spacing.xs,
+  },
+  ruleRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+    paddingLeft: theme.spacing.xxs,
+  },
+  privacyNote: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: theme.spacing.sm,
     padding: theme.spacing.md,
     borderRadius: theme.radii.md,
-    borderWidth: 1.5,
-    borderColor: theme.colors.borderDefault,
-    backgroundColor: theme.colors.bgCanvas,
-    gap: theme.spacing.xs,
+    borderCurve: theme.components.card.borderCurve,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
   },
-  roleCardActive: {
-    borderColor: theme.colors.borderFocus,
-    backgroundColor: theme.colors.statusInfoBg,
+  flexCopy: {
+    flex: 1,
   },
-  roleIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.bgSurface,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  roleIconActive: {
-    backgroundColor: theme.colors.actionPrimaryAltBg,
-    borderColor: theme.colors.actionPrimaryAltBg,
-  },
-  roleCheck: {
-    position: 'absolute' as const,
-    top: theme.spacing.sm,
-    right: theme.spacing.sm,
-  },
-  pressed: { opacity: 0.8 },
-  footer: {
+  switchRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: theme.spacing.xs,
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
+    paddingTop: theme.spacing.xs,
   },
-  link: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: theme.colors.actionPrimaryAltBg,
+  verifyWrap: {
+    alignItems: 'center' as const,
+    gap: theme.spacing.lg,
+    paddingTop: theme.spacing.lg,
+  },
+  verifyBadge: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderWidth: 1,
+    borderColor: theme.colors.brandBorderSubtle,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  verifyEmailBox: {
+    width: '100%' as const,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radii.lg,
+    borderCurve: theme.components.card.borderCurve,
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+    gap: theme.spacing.xxs,
+  },
+  pressed: {
+    opacity: 0.72,
   },
 });

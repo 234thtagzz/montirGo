@@ -78,7 +78,7 @@ export default function ClientProfileScreen() {
     setLoggingOut(true);
     try {
       await logout();
-      router.replace('/(auth)/login');
+      router.replace('/(auth)/welcome');
     } catch {
       setLoggingOut(false);
     }

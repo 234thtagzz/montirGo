@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   TextInput,
   View,
@@ -12,6 +12,9 @@ import { Ionicons, type IconName } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
+export type TextFieldVariant = 'outlined' | 'filled';
+export type TextFieldRef = ComponentRef<typeof TextInput>;
+
 export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   label?: string;
   hint?: string;
@@ -19,8 +22,13 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   touched?: boolean;
   showError?: boolean;
   required?: boolean;
+  /** `'filled'` menghadirkan input datar lembut khas aplikasi mobile modern (54px). */
+  variant?: TextFieldVariant;
   leftIcon?: IconName;
   rightAccessory?: ReactNode;
+  /** Slot meta kanan sejajar label (mis. counter `0/16` untuk KTP). */
+  labelRight?: ReactNode;
+  inputRef?: Ref<TextFieldRef>;
   containerStyle?: StyleProp<ViewStyle>;
   inputStyle?: TextInputProps['style'];
 }
@@ -36,8 +44,11 @@ export function TextField({
   touched = false,
   showError = false,
   required = false,
+  variant = 'outlined',
   leftIcon,
   rightAccessory,
+  labelRight,
+  inputRef,
   containerStyle,
   inputStyle,
   editable = true,
@@ -66,24 +77,30 @@ export function TextField({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      {label ? (
-        <View style={styles.labelRow}>
-          <AppText variant="label" tone="primary">
-            {label}
-          </AppText>
-          {required ? (
-            <AppText variant="label" tone="danger" accessibilityLabel="Wajib diisi">
-              *
-            </AppText>
-          ) : null}
+      {label || labelRight ? (
+        <View style={styles.labelHeader}>
+          <View style={styles.labelRow}>
+            {label ? (
+              <AppText variant="label" tone="primary">
+                {label}
+              </AppText>
+            ) : null}
+            {required ? (
+              <AppText variant="label" tone="danger" accessibilityLabel="Wajib diisi">
+                *
+              </AppText>
+            ) : null}
+          </View>
+          {labelRight ? <View style={styles.labelRight}>{labelRight}</View> : null}
         </View>
       ) : null}
 
       <View
         style={[
           styles.field,
+          variant === 'filled' && styles.fieldFilled,
           multiline && styles.fieldMultiline,
-          focused && styles.fieldFocused,
+          focused && (variant === 'filled' ? styles.fieldFilledFocused : styles.fieldFocused),
           hasVisibleError && styles.fieldError,
           !editable && styles.fieldDisabled,
         ]}
@@ -104,6 +121,7 @@ export function TextField({
         ) : null}
 
         <TextInput
+          ref={inputRef}
           editable={editable}
           multiline={multiline}
           placeholderTextColor={theme.components.input.placeholderColor}
@@ -142,10 +160,19 @@ const createStyles = (theme: AppTheme) => ({
   container: {
     gap: theme.spacing.xs,
   },
+  labelHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: theme.spacing.sm,
+  },
   labelRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.xxs,
+  },
+  labelRight: {
+    flexShrink: 0,
   },
   field: {
     minHeight: theme.components.input.minHeight,
@@ -159,12 +186,23 @@ const createStyles = (theme: AppTheme) => ({
     alignItems: 'center' as const,
     gap: theme.spacing.sm,
   },
+  fieldFilled: {
+    minHeight: 54,
+    borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+    borderColor: theme.colors.borderDefault,
+    paddingHorizontal: theme.spacing.lg,
+  },
   fieldMultiline: {
     alignItems: 'flex-start' as const,
     paddingVertical: theme.spacing.md,
   },
   fieldFocused: {
     borderColor: theme.components.input.focusBorderColor,
+  },
+  fieldFilledFocused: {
+    borderColor: theme.components.input.focusBorderColor,
+    backgroundColor: theme.colors.bgSurface,
   },
   fieldError: {
     borderColor: theme.components.input.errorBorderColor,

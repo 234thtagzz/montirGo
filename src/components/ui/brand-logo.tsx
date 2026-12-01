@@ -144,7 +144,9 @@ const createStyles = (theme: AppTheme) => ({
   wordmark: {
     fontFamily: theme.fontFamily.extrabold,
     fontStyle: 'italic' as const,
-    letterSpacing: -0.6,
+    letterSpacing: -0.5,
+    // Android memotong sisi kanan glif italic bila tidak diberi ruang horizontal.
+    paddingHorizontal: 6,
   },
   wordmarkAccent: {
     fontFamily: theme.fontFamily.extrabold,

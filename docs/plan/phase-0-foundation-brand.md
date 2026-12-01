@@ -73,7 +73,7 @@ Semua aset custom icon di-generate menggunakan `image-generator` dengan **master
 ## Kriteria Selesai Phase 0
 - [x] Seluruh token Sky Blue terpasang di Light & Dark Mode dan lolos kontras WCAG AA (`#0275C2`/`#FFFFFF` 4.85:1 Light, `#38BDF8`/`#0B1120` 8.82:1 Dark).
 - [x] Logo baru tampil konsisten di `BrandLogo`, splash (`#0284C7` + white mark), dan app icon/adaptive icon.
-- [x] Seluruh 15 aset custom icon (`assets/icons/{services,tiers,map,features}/`) terpasang sebagai PNG transparan bersih dan terhubung via `CustomIcon` *(catatan: 12 aset utama adalah render Soft 2.5D dari `image-generator`; 3 aset sisanya — `pay-cash`, `marker-mechanic-car`, `marker-client-pin` — memakai fallback PNG beresolusi tinggi seragam sementara dan bisa langsung diganti tanpa ubah kode saat kuota `image-generator` reset)*.
+- [x] Seluruh 15 aset custom icon Opsi A (`assets/icons/{services,tiers,map,features}/`) ter-generate 100% seragam dengan `image-generator`, diproses ke PNG transparan bersih (diverifikasi Light & Dark Mode), dan terhubung via `CustomIcon`.
 - [x] Primitif `DraggableSheet`, `StickyFooter`, `FloatingMapControls`, `ListRow`/`HairlineDivider`, `Button` varian `pill`, dan `ScreenHeader` bersih siap dipakai Phase 1–6.
 - [x] Tab bar Client & Montir menjadi 4 tab yang bersih dengan `ai-assistant` dipindahkan ke Stack screen (`/(client)/ai-assistant` & `/(mechanic)/ai-assistant`) + tombol shortcut `Tanya AI` / `AI Asisten`.
 - [x] `npx tsc --noEmit`, `npm run lint`, `npx eslint src --no-cache`, dan ratchet `0` lolos.

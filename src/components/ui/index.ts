@@ -61,6 +61,11 @@ export { Card, Surface, type SurfaceProps } from '@/components/ui/surface';
 export { SwipeAction, type SwipeActionProps, type SwipeActionTone } from '@/components/ui/swipe-action';
 export { TabIcon } from '@/components/ui/tab-icon';
 export { AppText, Text, type AppTextProps, type TextTone } from '@/components/ui/text';
-export { TextField, type TextFieldProps } from '@/components/ui/text-field';
+export {
+  TextField,
+  type TextFieldProps,
+  type TextFieldRef,
+  type TextFieldVariant,
+} from '@/components/ui/text-field';
 export { ThemeSwitcher } from '@/components/ui/theme-switcher';
 export { ToastProvider, useToast, type ToastOptions } from '@/components/ui/toast';

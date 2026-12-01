@@ -305,7 +305,7 @@ export function useMechanicProfile() {
     try {
       await logout();
       setLogoutConfirmOpen(false);
-      router.replace('/(auth)/login');
+      router.replace('/(auth)/welcome');
     } catch (err) {
       showToast({
         tone: 'danger',

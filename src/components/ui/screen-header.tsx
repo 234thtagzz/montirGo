@@ -56,7 +56,7 @@ export function ScreenHeader({
       return;
     }
     if (group === '(auth)') {
-      router.replace('/(auth)/login');
+      router.replace('/(auth)/welcome');
       return;
     }
     router.replace('/(client)/(tabs)');

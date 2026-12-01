@@ -21,6 +21,7 @@ export const Palette = {
   darkSurface: '#111827',
   navy: {
     900: '#1B355B',
+    950: '#0F1F38',
   },
   sky: {
     50: '#F0F9FF',
@@ -29,6 +30,7 @@ export const Palette = {
     300: '#7DD3FC',
     400: '#38BDF8',
     500: '#0EA5E9',
+    brandSplash: '#0284C7',
     600: '#0275C2',
     700: '#0369A1',
     800: '#075985',
@@ -106,12 +108,8 @@ export const Palette = {
   overlayBorderLight: 'rgba(255, 255, 255, 0.16)',
   overlaySubtleLight: 'rgba(255, 255, 255, 0.08)',
   overlayTrackLight: 'rgba(255, 255, 255, 0.14)',
-  overlayBlueGlow: 'rgba(56, 189, 248, 0.24)',
-  overlayBlueClear: 'rgba(11, 17, 32, 0)',
-  overlayOrangeGlow: 'rgba(251, 146, 60, 0.16)',
-  overlayOrangeClear: 'rgba(251, 146, 60, 0)',
-  overlayVignetteStart: 'rgba(11, 17, 32, 0)',
-  overlayVignetteEnd: 'rgba(11, 17, 32, 0.88)',
+  bootAuraLight: 'rgba(255, 255, 255, 0.14)',
+  bootTextMuted: 'rgba(255, 255, 255, 0.86)',
 } as const;
 
 /** Semua pasangan avatar terverifikasi >= 5.0:1 terhadap teks `#FFFFFF`. */

@@ -10,6 +10,7 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 export type ButtonVariant =
   | 'primary'
+  | 'outlineBrand'
   | 'emergency'
   | 'secondary'
   | 'ghost'
@@ -50,6 +51,15 @@ function resolveButtonPalette(theme: AppTheme, variant: ButtonVariant) {
         text: theme.colors.actionEmergencyFg,
         icon: theme.colors.actionEmergencyFg,
         spinner: theme.colors.actionEmergencyFg,
+      };
+    case 'outlineBrand':
+      return {
+        background: theme.colors.actionOutlineBrandBg,
+        pressedBackground: theme.colors.brandSurfaceSubtle,
+        border: theme.colors.actionOutlineBrandBorder,
+        text: theme.colors.actionOutlineBrandFg,
+        icon: theme.colors.actionOutlineBrandFg,
+        spinner: theme.colors.actionOutlineBrandFg,
       };
     case 'secondary':
       return {

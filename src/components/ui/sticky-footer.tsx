@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
@@ -14,7 +14,7 @@ export interface StickyFooterProps {
 
 /**
  * Wadah aksi bawah tetap (thumb-zone) dengan safe-area inset dan garis pemisah halus.
- * Dipakai pada Booking, Digital Approval, Pembayaran, dan Auth.
+ * Otomatis mengurangi padding bawah saat keyboard terbuka agar CTA rapat di atas keyboard.
  */
 export function StickyFooter({
   children,
@@ -25,7 +25,22 @@ export function StickyFooter({
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, theme.spacing.md) + theme.spacing.sm;
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const bottomPadding = keyboardVisible
+    ? theme.spacing.sm
+    : Math.max(insets.bottom, theme.spacing.md) + theme.spacing.sm;
 
   return (
     <View

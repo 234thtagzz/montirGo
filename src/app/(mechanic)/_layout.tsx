@@ -19,7 +19,7 @@ export default function MechanicLayout() {
 
   if (loading) return <AppLoadingScreen instant status="Memeriksa akses…" />;
   if (error === 'network') return <SessionRetryScreen onRetry={refresh} />;
-  if (!user) return <Redirect href="/(auth)/login" />;
+  if (!user) return <Redirect href="/(auth)/welcome" />;
   if (user.role === 'ADMIN') return <Redirect href="/(auth)/admin-only" />;
   if (user.role !== 'MONTIR') return <Redirect href="/(client)/(tabs)" />;
   if (!user.identityNumber) return <IdentityRequiredScreen onSaved={refresh} />;
