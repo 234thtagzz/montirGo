@@ -1,22 +1,24 @@
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Badge } from '@/components/ui/badge';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { Button } from '@/components/ui/button';
+import { CustomIcon, type ServiceIconName } from '@/components/ui/custom-icon';
+import { Ionicons } from '@/components/ui/icon';
 import { LoadingState } from '@/components/ui/state';
-import { Surface } from '@/components/ui/surface';
+import { StickyFooter } from '@/components/ui/sticky-footer';
 import { AppText } from '@/components/ui/text';
-import { TextField } from '@/components/ui/text-field';
-import { LocationPinPickerSheet } from '@/features/client/components/location-pin-picker-sheet';
-import { CalloutFeeCtaCard } from '@/features/client/request/callout-fee-cta-card';
-import { LocationAndFallbackSection } from '@/features/client/request/location-and-fallback-section';
-import { TierAndVehicleSection } from '@/features/client/request/tier-and-vehicle-section';
+import { SERVICE_CUSTOM_ICON } from '@/features/client/components/service-grid';
+import { BookingMapHeader } from '@/features/client/request/booking-map-header';
+import { BookingOptionStrip } from '@/features/client/request/booking-option-strip';
+import { BookingSheets } from '@/features/client/request/booking-sheets';
+import { TierSelectionList } from '@/features/client/request/tier-selection-list';
 import { useNewRequest } from '@/features/client/request/use-new-request';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
+import { formatIDR } from '@/utils/format';
 
 export default function NewServiceRequestScreen() {
   const params = useLocalSearchParams<{ category?: string; vehicleId?: string }>();
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
@@ -26,125 +28,168 @@ export default function NewServiceRequestScreen() {
     return <LoadingState message="Menyiapkan permintaan bantuan..." />;
   }
 
+  const categoryIcon: ServiceIconName = SERVICE_CUSTOM_ICON[req.categoryKey] ?? 'montir';
+  const presetIssue = req.activeCategory?.presetIssue ?? '';
+  const hasCustomDetail = Boolean(
+    req.symptoms.trim() ||
+      req.notes.trim() ||
+      (req.issue.trim() && req.issue.trim() !== presetIssue.trim()),
+  );
+  const hasDetailError = req.submitted && Boolean(req.issueError || req.phoneError);
+  const hasSignalWarning = Boolean(
+    req.locationError || req.networkError || (req.submitted && req.coordsError),
+  );
+
+  const inlineWarning = req.networkError
+    ? {
+        message: req.networkError,
+        target: 'location' as const,
+        focus: null,
+      }
+    : req.submitted && req.coordsError
+      ? {
+          message: req.coordsError,
+          target: 'location' as const,
+          focus: null,
+        }
+      : req.submitted && (req.issueError || req.phoneError)
+        ? {
+            message: req.issueError ?? req.phoneError ?? 'Lengkapi detail wajib.',
+            target: 'detail' as const,
+            focus: (req.issueError ? 'issue' : 'phone') as 'issue' | 'phone',
+          }
+        : null;
+
   return (
     <View style={styles.screen}>
-      <ScreenHeader
-        title="Panggil Montir"
-        subtitle={req.activeCategory?.description ?? 'Alur cepat 3 ketukan'}
+      <BookingMapHeader
+        coords={req.coords}
+        address={req.address}
+        locating={req.locating}
+        geocoding={req.geocoding}
+        locationError={req.locationError}
+        mapSyncNonce={req.mapSyncNonce}
+        onBack={() => router.back()}
+        onPressLocationPill={() => req.openSheet('location')}
+        onRecenterGps={() => void req.detectLocation()}
+        onMapCenterChange={req.handleMapCenterChange}
       />
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={[styles.sheetPanel, theme.elevation.sheet]}>
         <ScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: theme.spacing.xxxl + insets.bottom },
-          ]}
+          contentContainerStyle={styles.sheetContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Surface variant="subtle" padding="md" style={styles.banner}>
-            <View style={styles.bannerRow}>
-              <Badge
-                label={req.activeCategory?.label ?? 'Butuh Montir'}
-                tone={req.activeCategory?.tone ?? 'emergency'}
-                icon={req.activeCategory?.icon}
-              />
+          <View style={styles.headerRow}>
+            <CustomIcon
+              name={categoryIcon}
+              size={26}
+              badge="squircle"
+              badgeSize={40}
+              badgeTone="brand"
+            />
+            <View style={styles.headerCopy}>
+              <AppText variant="title" numberOfLines={1}>
+                {req.activeCategory?.label ?? 'Butuh Montir'}
+              </AppText>
               {req.draftRestored ? (
-                <Badge label="Draf dipulihkan" tone="info" size="sm" />
+                <View style={styles.draftBadgeWrap}>
+                  <Badge label="Draf dipulihkan" tone="info" size="sm" />
+                </View>
               ) : null}
             </View>
-            <AppText variant="caption" tone="secondary">
-              Langkah: Pilih kendaraan/derek → Jelaskan keluhan → Pastikan lokasi & kirim.
-            </AppText>
-          </Surface>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ubah kategori keluhan"
+              onPress={() => req.openSheet('category')}
+              style={({ pressed }) => [styles.changeChip, pressed && styles.pressed]}
+            >
+              <AppText variant="label" tone="brand">
+                Ubah
+              </AppText>
+              <Ionicons name="chevron-down" size={14} color={theme.colors.textBrand} />
+            </Pressable>
+          </View>
 
-          <TierAndVehicleSection
+          <TierSelectionList
             calloutTier={req.calloutTier}
             pricing={req.pricing}
-            categoryKey={req.categoryKey}
-            vehicles={req.vehicles}
-            vehicleId={req.vehicleId}
-            selectedVehicle={req.selectedVehicle}
-            photoBusy={req.photoBusy}
             onSelectTier={req.selectCalloutTier}
-            onSelectCategory={req.selectCategory}
-            onSelectVehicle={req.selectVehicle}
-            onAttachVehiclePhoto={() => void req.attachVehiclePhoto()}
-            onAddVehicle={req.goAddVehicle}
           />
 
-          <TextField
-            label="Keluhan utama kendaraan"
-            required
-            multiline
-            value={req.issue}
-            onChangeText={req.setIssue}
-            placeholder="Contoh: mesin mati mendadak, ban belakang bocor"
-            error={req.issueError}
-            showError={req.submitted}
+          <BookingOptionStrip
+            selectedVehicle={req.selectedVehicle}
+            hasDetailError={hasDetailError}
+            hasDetailContent={hasCustomDetail}
+            hasSignalWarning={hasSignalWarning}
+            onPressVehicle={() => req.openSheet('vehicle')}
+            onPressDetail={() => req.openSheet('detail')}
+            onPressLocationHelp={() => req.openSheet('location')}
           />
 
-          <TextField
-            label="Gejala tambahan"
-            value={req.symptoms}
-            onChangeText={req.setSymptoms}
-            placeholder="Contoh: lampu indikator aki menyala (opsional)"
-          />
-
-          <LocationAndFallbackSection
-            coords={req.coords}
-            address={req.address}
-            locating={req.locating}
-            locationError={req.locationError}
-            coordsError={req.coordsError}
-            networkError={req.networkError}
-            submitted={req.submitted}
-            csWhatsApp={req.csWhatsApp}
-            issueSummary={req.issue}
-            onChangeAddress={req.setAddress}
-            onDetectLocation={() => void req.detectLocation()}
-            onOpenPinPicker={() => req.setPinPickerOpen(true)}
-          />
-
-          <TextField
-            label="Nomor WhatsApp aktif"
-            required
-            value={req.contactPhone}
-            onChangeText={req.setPhone}
-            placeholder="08xxxxxxxxxx"
-            keyboardType="phone-pad"
-            leftIcon="logo-whatsapp"
-            hint="Montir menghubungi nomor ini sebelum berangkat."
-            error={req.phoneError}
-            showError={req.submitted}
-          />
-
-          <TextField
-            label="Catatan untuk montir"
-            multiline
-            value={req.notes}
-            onChangeText={req.setNotes}
-            placeholder="Contoh: parkir di sisi kanan portal, bawa dongkrak (opsional)"
-          />
-
-          <CalloutFeeCtaCard
-            tier={req.calloutTier}
-            calloutAmount={req.calloutAmount}
-            submitting={req.submitting}
-            onSubmit={() => void req.submit()}
-          />
+          {inlineWarning ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => req.openSheet(inlineWarning.target, inlineWarning.focus)}
+              style={({ pressed }) => [styles.warningRow, pressed && styles.pressed]}
+            >
+              <Ionicons name="alert-circle" size={16} color={theme.colors.statusDangerFg} />
+              <AppText variant="caption" tone="danger" style={styles.warningText}>
+                {inlineWarning.message}
+              </AppText>
+              <Ionicons name="chevron-forward" size={15} color={theme.colors.statusDangerFg} />
+            </Pressable>
+          ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
 
-      <LocationPinPickerSheet
-        visible={req.pinPickerOpen}
-        initialCoords={req.coords}
-        gpsCoords={req.prewarmCoords}
-        onConfirm={(next) => void req.applyPinnedLocation(next)}
-        onClose={() => req.setPinPickerOpen(false)}
+      <StickyFooter>
+        <Button
+          label={`Panggil Montir · ${formatIDR(req.calloutAmount)}`}
+          variant="primary"
+          size="cta"
+          shape="pill"
+          trailingIcon="arrow-forward"
+          loading={req.submitting}
+          disabled={req.submitting}
+          onPress={() => void req.submit()}
+        />
+      </StickyFooter>
+
+      <BookingSheets
+        activeSheet={req.activeSheet}
+        focusField={req.focusField}
+        onClose={req.closeSheet}
+        categoryKey={req.categoryKey}
+        onSelectCategory={req.selectCategory}
+        vehicles={req.vehicles}
+        vehicleId={req.vehicleId}
+        selectedVehicle={req.selectedVehicle}
+        photoBusy={req.photoBusy}
+        onSelectVehicle={req.selectVehicle}
+        onAttachVehiclePhoto={() => void req.attachVehiclePhoto()}
+        onAddVehicle={req.goAddVehicle}
+        issue={req.issue}
+        onChangeIssue={req.setIssue}
+        symptoms={req.symptoms}
+        onChangeSymptoms={req.setSymptoms}
+        contactPhone={req.contactPhone}
+        onChangePhone={req.setPhone}
+        notes={req.notes}
+        onChangeNotes={req.setNotes}
+        issueError={req.issueError}
+        phoneError={req.phoneError}
+        submitted={req.submitted}
+        coords={req.coords}
+        address={req.address}
+        onChangeAddress={req.setAddress}
+        locating={req.locating}
+        locationError={req.locationError}
+        coordsError={req.coordsError}
+        networkError={req.networkError}
+        csWhatsApp={req.csWhatsApp}
+        onDetectLocation={() => void req.detectLocation()}
       />
     </View>
   );
@@ -155,19 +200,60 @@ const createStyles = (theme: AppTheme) => ({
     flex: 1,
     backgroundColor: theme.colors.bgCanvas,
   },
-  flex: { flex: 1 },
-  content: {
-    padding: theme.spacing.screenPadding,
-    gap: theme.spacing.lg,
+  sheetPanel: {
+    flex: 1,
+    marginTop: -theme.radii.xl,
+    borderTopLeftRadius: theme.radii.xl,
+    borderTopRightRadius: theme.radii.xl,
+    borderCurve: theme.components.sheet.borderCurve,
+    backgroundColor: theme.colors.bgSurface,
+    overflow: 'hidden' as const,
   },
-  banner: {
-    gap: theme.spacing.xs,
+  sheetContent: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+    gap: theme.spacing.md,
   },
-  bannerRow: {
+  headerRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
     gap: theme.spacing.sm,
+  },
+  headerCopy: {
+    flex: 1,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     flexWrap: 'wrap' as const,
+    gap: theme.spacing.xs,
+  },
+  draftBadgeWrap: {
+    alignSelf: 'center' as const,
+  },
+  changeChip: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xxs,
+    minHeight: 36,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+  },
+  warningRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.statusDangerBorder,
+  },
+  warningText: {
+    flex: 1,
+  },
+  pressed: {
+    opacity: 0.72,
   },
 });

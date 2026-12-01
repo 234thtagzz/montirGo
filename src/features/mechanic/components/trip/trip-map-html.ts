@@ -447,16 +447,39 @@ export function buildPinPickerMapHtml(
 
   applyTheme(tokens);
 
+  var isProgrammatic = false;
+  var programmaticTimer = null;
+
+  map.on('dragstart', function () {
+    if (!isProgrammatic) {
+      post({ type: 'dragStart' });
+    }
+  });
+
   map.on('moveend', function () {
+    if (programmaticTimer) {
+      clearTimeout(programmaticTimer);
+      programmaticTimer = null;
+    }
+    var userInitiated = !isProgrammatic;
+    isProgrammatic = false;
     var center = map.getCenter();
-    post({ type: 'center', lat: center.lat, lng: center.lng });
+    post({ type: 'center', lat: center.lat, lng: center.lng, userInitiated: userInitiated });
   });
 
   window.PinMap = {
     setTheme: function (nextTokens) {
       applyTheme(nextTokens);
     },
-    setCenter: function (lat, lng) {
+    setCenter: function (lat, lng, silent) {
+      if (silent) {
+        isProgrammatic = true;
+        if (programmaticTimer) clearTimeout(programmaticTimer);
+        programmaticTimer = setTimeout(function () {
+          isProgrammatic = false;
+          programmaticTimer = null;
+        }, 700);
+      }
       map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true, duration: 0.4 });
     },
   };

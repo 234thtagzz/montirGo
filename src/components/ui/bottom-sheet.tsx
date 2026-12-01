@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import {
   GestureDetector,
   GestureHandlerRootView,
@@ -21,6 +21,7 @@ export interface BottomSheetProps {
   visible: boolean;
   onClose: () => void;
   dismissible?: boolean;
+  scrollable?: boolean;
   title?: string;
   subtitle?: string;
   children: ReactNode;
@@ -39,6 +40,7 @@ export function BottomSheet({
   visible,
   onClose,
   dismissible = true,
+  scrollable = false,
   title,
   subtitle,
   children,
@@ -48,11 +50,23 @@ export function BottomSheet({
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) {
     setMounted(true);
   }
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const translateY = useSharedValue(visible ? 0 : INITIAL_OFFSET);
   const backdropOpacity = useSharedValue(visible ? 1 : 0);
@@ -131,6 +145,61 @@ export function BottomSheet({
 
   if (!mounted) return null;
 
+  const bottomPadding = keyboardVisible
+    ? theme.spacing.sm
+    : Math.max(insets.bottom, theme.spacing.md) + theme.spacing.md;
+
+  const headerContent = (
+    <>
+      <View style={styles.grabber} />
+      {title ? (
+        <View style={styles.header}>
+          <AppText variant="h2" tone="primary">
+            {title}
+          </AppText>
+          {subtitle ? (
+            <AppText variant="body" tone="secondary" style={styles.subtitle}>
+              {subtitle}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  );
+
+  const sheetCard = (
+    <Animated.View
+      style={[
+        styles.sheet,
+        theme.elevation.sheet,
+        { paddingBottom: bottomPadding },
+        sheetStyle,
+      ]}
+    >
+      {scrollable ? (
+        <>
+          <GestureDetector gesture={panGesture}>
+            <View>{headerContent}</View>
+          </GestureDetector>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
+        </>
+      ) : (
+        <>
+          {headerContent}
+          <View style={styles.body}>{children}</View>
+        </>
+      )}
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </Animated.View>
+  );
+
   return (
     <Modal
       visible={mounted}
@@ -150,32 +219,13 @@ export function BottomSheet({
           <Animated.View style={[styles.backdrop, backdropStyle]} />
         </Pressable>
 
-        <GestureDetector gesture={panGesture}>
-          <Animated.View
-            style={[
-              styles.sheet,
-              theme.elevation.sheet,
-              { paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.md },
-              sheetStyle,
-            ]}
-          >
-            <View style={styles.grabber} />
-            {title ? (
-              <View style={styles.header}>
-                <AppText variant="h2" tone="primary">
-                  {title}
-                </AppText>
-                {subtitle ? (
-                  <AppText variant="body" tone="secondary" style={styles.subtitle}>
-                    {subtitle}
-                  </AppText>
-                ) : null}
-              </View>
-            ) : null}
-            <View style={styles.body}>{children}</View>
-            {footer ? <View style={styles.footer}>{footer}</View> : null}
-          </Animated.View>
-        </GestureDetector>
+        <KeyboardAvoidingView
+          pointerEvents="box-none"
+          style={styles.avoiding}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          {scrollable ? sheetCard : <GestureDetector gesture={panGesture}>{sheetCard}</GestureDetector>}
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -183,6 +233,10 @@ export function BottomSheet({
 
 const createStyles = (theme: AppTheme) => ({
   root: {
+    flex: 1,
+    justifyContent: 'flex-end' as const,
+  },
+  avoiding: {
     flex: 1,
     justifyContent: 'flex-end' as const,
   },
@@ -198,6 +252,7 @@ const createStyles = (theme: AppTheme) => ({
     backgroundColor: theme.components.sheet.scrim,
   },
   sheet: {
+    maxHeight: '88%' as const,
     backgroundColor: theme.components.sheet.bg,
     borderTopLeftRadius: theme.components.sheet.radius,
     borderTopRightRadius: theme.components.sheet.radius,
@@ -206,6 +261,9 @@ const createStyles = (theme: AppTheme) => ({
     borderColor: theme.colors.borderSubtle,
     paddingHorizontal: theme.spacing.xl,
     paddingTop: theme.spacing.sm,
+  },
+  scroll: {
+    flexShrink: 1,
   },
   grabber: {
     alignSelf: 'center' as const,

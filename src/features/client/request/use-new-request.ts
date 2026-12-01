@@ -39,6 +39,9 @@ import { getCsWhatsAppNumber } from '@/utils/whatsapp';
 
 export const PRESET_CATEGORIES = SERVICE_CATEGORIES.filter((category) => !category.route);
 
+export type BookingSheetKind = 'category' | 'vehicle' | 'detail' | 'location' | null;
+export type DetailFocusField = 'issue' | 'phone' | null;
+
 function deriveTierForVehicle(
   categoryKey: string,
   vehicle: ClientVehicle | null,
@@ -91,11 +94,17 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [pinPickerOpen, setPinPickerOpen] = useState(false);
+  const [activeSheet, setActiveSheet] = useState<BookingSheetKind>(null);
+  const [focusField, setFocusField] = useState<DetailFocusField>(null);
+  const [geocoding, setGeocoding] = useState(false);
+  const [mapSyncNonce, setMapSyncNonce] = useState(0);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const draftLoadedRef = useRef(false);
+  const hasInitialPrewarmCoordsRef = useRef(Boolean(prewarm.location));
   const userSelectedVehicleRef = useRef(Boolean(params.vehicleId));
+  const geocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const geocodeSeqRef = useRef(0);
 
   const activeCategory = useMemo(() => getCategory(categoryKey), [categoryKey]);
   const selectedVehicle = useMemo(
@@ -172,7 +181,12 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
       }
       if (draft.symptoms) setSymptoms(draft.symptoms);
       if (draft.address) setAddress((prev) => prev || draft.address);
-      if (draft.coords) setCoords((prev) => prev ?? draft.coords);
+      if (draft.coords) {
+        setCoords((prev) => prev ?? draft.coords);
+        if (!hasInitialPrewarmCoordsRef.current) {
+          setMapSyncNonce((n) => n + 1);
+        }
+      }
       if (draft.phone) setPhone(draft.phone);
       if (draft.notes) setNotes(draft.notes);
       if (draft.vehicleId && !params.vehicleId) {
@@ -292,6 +306,27 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     }
   }, [selectedVehicle, userId, photoBusy, showToast]);
 
+  useEffect(() => {
+    return () => {
+      if (geocodeTimerRef.current) {
+        clearTimeout(geocodeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const openSheet = useCallback(
+    (sheet: Exclude<BookingSheetKind, null>, nextFocus: DetailFocusField = null) => {
+      setFocusField(sheet === 'detail' ? nextFocus : null);
+      setActiveSheet(sheet);
+    },
+    [],
+  );
+
+  const closeSheet = useCallback(() => {
+    setActiveSheet(null);
+    setFocusField(null);
+  }, []);
+
   const reverseGeocodeCoords = useCallback(async (lat: number, lng: number): Promise<string> => {
     if (Platform.OS === 'web') return '';
     try {
@@ -304,6 +339,34 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
       return '';
     }
   }, []);
+
+  const handleMapCenterChange = useCallback(
+    (next: { lat: number; lng: number }) => {
+      setCoords(next);
+      setLocationError(null);
+      if (geocodeTimerRef.current) {
+        clearTimeout(geocodeTimerRef.current);
+      }
+      const seq = ++geocodeSeqRef.current;
+      setGeocoding(true);
+      geocodeTimerRef.current = setTimeout(() => {
+        void reverseGeocodeCoords(next.lat, next.lng).then((resolved) => {
+          if (seq !== geocodeSeqRef.current) return;
+          setGeocoding(false);
+          if (resolved) {
+            setAddress(resolved);
+            setPrewarmedLocation({
+              lat: next.lat,
+              lng: next.lng,
+              address: resolved,
+              updatedAt: Date.now(),
+            });
+          }
+        });
+      }, 500);
+    },
+    [reverseGeocodeCoords],
+  );
 
   const detectLocation = useCallback(async () => {
     setLocating(true);
@@ -319,15 +382,21 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
       });
       const { latitude, longitude } = position.coords;
       const nextCoords = { lat: latitude, lng: longitude };
+      if (geocodeTimerRef.current) {
+        clearTimeout(geocodeTimerRef.current);
+      }
+      geocodeSeqRef.current += 1;
+      setGeocoding(false);
       setCoords(nextCoords);
+      setMapSyncNonce((n) => n + 1);
       const resolved = await reverseGeocodeCoords(latitude, longitude);
       setPrewarmedLocation({
         lat: latitude,
         lng: longitude,
-        address: resolved,
+        address: resolved || address,
         updatedAt: Date.now(),
       });
-      if (!address.trim() && resolved) {
+      if (resolved) {
         setAddress(resolved);
       }
     } catch {
@@ -338,25 +407,6 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
       setLocating(false);
     }
   }, [address, reverseGeocodeCoords]);
-
-  const applyPinnedLocation = useCallback(
-    async (next: { lat: number; lng: number }) => {
-      setCoords(next);
-      setLocationError(null);
-      setPinPickerOpen(false);
-      const resolved = await reverseGeocodeCoords(next.lat, next.lng);
-      setPrewarmedLocation({
-        lat: next.lat,
-        lng: next.lng,
-        address: resolved || address,
-        updatedAt: Date.now(),
-      });
-      if (resolved) {
-        setAddress(resolved);
-      }
-    },
-    [address, reverseGeocodeCoords],
-  );
 
   const submit = useCallback(async () => {
     setSubmitted(true);
@@ -372,11 +422,22 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
       return;
     }
 
-    if (issueError || phoneError || coordsError || !coords) {
+    if (coordsError || !coords) {
+      openSheet('location');
       showToast({
         tone: 'warning',
-        title: 'Lengkapi data wajib',
-        message: issueError ?? phoneError ?? coordsError ?? 'Periksa form sebelum mengirim.',
+        title: 'Lokasi belum siap',
+        message: coordsError ?? 'Geser pin di peta atau aktifkan GPS sebelum memanggil montir.',
+      });
+      return;
+    }
+
+    if (issueError || phoneError) {
+      openSheet('detail', issueError ? 'issue' : 'phone');
+      showToast({
+        tone: 'warning',
+        title: 'Lengkapi detail wajib',
+        message: issueError ?? phoneError ?? 'Periksa keluhan dan nomor WhatsApp.',
       });
       return;
     }
@@ -423,6 +484,7 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     address,
     contactPhone,
     notes,
+    openSheet,
     router,
     showToast,
   ]);
@@ -446,6 +508,7 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     setAddress,
     coords,
     locating,
+    geocoding,
     locationError,
     networkError,
     contactPhone,
@@ -455,8 +518,9 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     submitting,
     submitted,
     photoBusy,
-    pinPickerOpen,
-    setPinPickerOpen,
+    activeSheet,
+    focusField,
+    mapSyncNonce,
     draftRestored,
     issueError,
     phoneError,
@@ -469,7 +533,9 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     selectCalloutTier,
     attachVehiclePhoto,
     detectLocation,
-    applyPinnedLocation,
+    handleMapCenterChange,
+    openSheet,
+    closeSheet,
     submit,
     goAddVehicle: () => router.push('/(client)/vehicles/new'),
   };
