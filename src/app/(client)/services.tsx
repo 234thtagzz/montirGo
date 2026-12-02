@@ -1,40 +1,55 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider, ListRow } from '@/components/ui/list-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { Ionicons, type IconName } from '@/components/ui/icon';
-import { Brand, Radius, ScreenPadding, Space, Type } from '@/constants/brand';
+import { EmptyState } from '@/components/ui/state';
+import { AppText } from '@/components/ui/text';
+import { TextField } from '@/components/ui/text-field';
+import { SERVICE_CUSTOM_ICON } from '@/features/client/components/service-grid';
 import { SERVICE_CATEGORIES, type ServiceCategory } from '@/features/service-request/categories';
+import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
-const URGENT_KEYS = ['montir', 'aki', 'ban', 'derek', 'bensin'];
+const URGENT_KEYS = new Set(['montir', 'aki', 'ban', 'derek', 'bensin']);
 
-function CategoryRow({
+function ServiceListItem({
   category,
+  showDivider,
   onPress,
 }: {
   category: ServiceCategory;
+  showDivider: boolean;
   onPress: () => void;
 }) {
+  const customIcon = SERVICE_CUSTOM_ICON[category.key];
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={category.label}
+    <ListRow
+      title={category.label}
+      subtitle={category.description}
+      customIcon={customIcon}
+      customIconSize={40}
+      icon={customIcon ? undefined : category.icon}
+      iconTone={customIcon ? undefined : category.tone}
+      showChevron
+      showDivider={showDivider}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-    >
-      <View style={[styles.iconBox, { backgroundColor: category.background }]}>
-        <Ionicons name={category.icon} size={21} color={category.color} />
-      </View>
-      <View style={styles.copy}>
-        <Text style={styles.label}>{category.label}</Text>
-        <Text style={styles.description}>{category.description}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={17} color={Brand.textMuted} />
-    </Pressable>
+    />
   );
 }
 
+/**
+ * Layar Semua Layanan Client bergaya datar native mobile (`ListRow` + `HairlineDivider` + `CustomIcon` 2.5D)
+ * lengkap dengan pencarian cepat.
+ */
 export default function ServicesScreen() {
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const insets = useSafeAreaInsets();
   const router = useRouter();
+  const [query, setQuery] = useState('');
 
   const open = (category: ServiceCategory) => {
     if (category.route === 'vehicles') {
@@ -48,130 +63,180 @@ export default function ServicesScreen() {
     });
   };
 
-  const urgent = SERVICE_CATEGORIES.filter((category) => URGENT_KEYS.includes(category.key));
-  const others = SERVICE_CATEGORIES.filter(
-    (category) => !URGENT_KEYS.includes(category.key) && category.route !== 'services',
+  const normalized = query.trim().toLowerCase();
+
+  const visibleCategories = useMemo(
+    () =>
+      SERVICE_CATEGORIES.filter((category) => {
+        if (category.route === 'services') return false;
+        if (!normalized) return true;
+        return (
+          category.label.toLowerCase().includes(normalized) ||
+          category.description.toLowerCase().includes(normalized) ||
+          category.key.toLowerCase().includes(normalized)
+        );
+      }),
+    [normalized],
+  );
+
+  const urgent = useMemo(
+    () => visibleCategories.filter((category) => URGENT_KEYS.has(category.key)),
+    [visibleCategories],
+  );
+  const others = useMemo(
+    () => visibleCategories.filter((category) => !URGENT_KEYS.has(category.key)),
+    [visibleCategories],
   );
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Layanan" subtitle="Pilih bantuan yang kamu butuhkan" />
+      <ScreenHeader
+        title="Semua Layanan"
+        subtitle="Pilih bantuan yang kamu butuhkan"
+        variant={theme.isDark ? 'canvas' : 'surface'}
+        showDivider
+      />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.note}>
-          <View style={styles.noteIcon}>
-            <Ionicons name="information-circle-outline" size={16} color={Brand.primary} />
+      <View style={styles.searchWrap}>
+        <TextField
+          variant="filled"
+          leftIcon="search-outline"
+          placeholder="Cari layanan, mis. aki, ban, atau derek…"
+          value={query}
+          onChangeText={setQuery}
+          returnKeyType="search"
+          autoCorrect={false}
+          rightAccessory={
+            query.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hapus pencarian"
+                hitSlop={8}
+                onPress={() => setQuery('')}
+                style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="close-circle" size={18} color={theme.colors.textMuted} />
+              </Pressable>
+            ) : undefined
+          }
+        />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, theme.spacing.xl) + theme.spacing.lg },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {visibleCategories.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <EmptyState
+              icon="search-outline"
+              message={`Tidak ada layanan untuk "${query.trim()}"`}
+              hint="Coba kata kunci lain atau pilih Mogok / Mesin untuk menjelaskan keluhanmu."
+              actionLabel="Reset Pencarian"
+              onPressAction={() => setQuery('')}
+            />
           </View>
-          <Text style={styles.noteText}>
-            Setiap layanan membuka form permintaan dengan deskripsi awal yang bisa kamu ubah.
-          </Text>
-        </View>
+        ) : (
+          <>
+            {urgent.length > 0 ? (
+              <View style={styles.group}>
+                <AppText variant="overline" tone="muted" style={styles.groupTitle}>
+                  DARURAT DI LOKASI
+                </AppText>
+                <HairlineDivider />
+                {urgent.map((category, index) => (
+                  <ServiceListItem
+                    key={category.key}
+                    category={category}
+                    showDivider={index < urgent.length - 1}
+                    onPress={() => open(category)}
+                  />
+                ))}
+              </View>
+            ) : null}
 
-        <SectionLabel icon="alert-circle-outline" label="DARURAT DI LOKASI" />
-        <View style={styles.group}>
-          {urgent.map((category) => (
-            <CategoryRow
-              key={category.key}
-              category={category}
-              onPress={() => open(category)}
-            />
-          ))}
-        </View>
+            {others.length > 0 ? (
+              <View style={styles.group}>
+                <AppText variant="overline" tone="muted" style={styles.groupTitle}>
+                  PERAWATAN & LAINNYA
+                </AppText>
+                <HairlineDivider />
+                {others.map((category, index) => (
+                  <ServiceListItem
+                    key={category.key}
+                    category={category}
+                    showDivider={index < others.length - 1}
+                    onPress={() => open(category)}
+                  />
+                ))}
+              </View>
+            ) : null}
 
-        <SectionLabel icon="build-outline" label="PERAWATAN & LAINNYA" />
-        <View style={styles.group}>
-          {others.map((category) => (
-            <CategoryRow
-              key={category.key}
-              category={category}
-              onPress={() => open(category)}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.footnote}>
-          Butuh bantuan di luar daftar ini? Pilih “Butuh Montir” dan jelaskan keluhanmu.
-        </Text>
+            <View style={styles.noteBanner}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={18}
+                color={theme.colors.textBrand}
+              />
+              <AppText variant="caption" tone="secondary" style={styles.flexCopy}>
+                Semua layanan memakai Biaya Panggil Pasti transparan dan estimasi biaya perbaikan wajib kamu setujui sebelum dikerjakan.
+              </AppText>
+            </View>
+          </>
+        )}
       </ScrollView>
     </View>
   );
 }
 
-function SectionLabel({ icon, label }: { icon: IconName; label: string }) {
-  return (
-    <View style={styles.sectionRow}>
-      <Ionicons name={icon} size={12} color={Brand.textMuted} />
-      <Text style={styles.sectionLabel}>{label}</Text>
-      <View style={styles.sectionLine} />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Brand.background },
-  content: { paddingHorizontal: ScreenPadding, paddingBottom: Space.xxxl },
-  note: {
-    flexDirection: 'row',
-    gap: Space.sm,
-    alignItems: 'center',
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Brand.border,
-    padding: Space.md,
-    marginTop: Space.xs,
+const createStyles = (theme: AppTheme) => ({
+  screen: {
+    flex: 1,
+    backgroundColor: theme.isDark ? theme.colors.bgCanvas : theme.colors.bgSurface,
   },
-  noteIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: Radius.xs,
-    backgroundColor: Brand.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
+  searchWrap: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.sm,
   },
-  noteText: { flex: 1, fontSize: 11.5, color: Brand.textSecondary, lineHeight: 16 },
-  sectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: Space.xl,
-    marginBottom: Space.md,
+  clearBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  sectionLabel: { ...Type.micro, color: Brand.textMuted, letterSpacing: 0.9 },
-  sectionLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: Brand.border },
+  pressed: {
+    opacity: 0.7,
+  },
+  content: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingTop: theme.spacing.xs,
+    gap: theme.spacing.xl,
+  },
   group: {
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Brand.border,
-    overflow: 'hidden',
+    gap: theme.spacing.xs,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.md,
-    padding: Space.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Brand.divider,
-    minHeight: 66,
+  groupTitle: {
+    marginBottom: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xs,
   },
-  pressed: { opacity: 0.7 },
-  iconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
+  emptyWrap: {
+    paddingTop: theme.spacing.xxl,
   },
-  copy: { flex: 1 },
-  label: { ...Type.bodyStrong, color: Brand.text },
-  description: { fontSize: 11.5, color: Brand.textSecondary, marginTop: 2, lineHeight: 16 },
-  footnote: {
-    ...Type.meta,
-    color: Brand.textMuted,
-    lineHeight: 17,
-    marginTop: Space.xl,
-    textAlign: 'center',
-    paddingHorizontal: Space.lg,
+  noteBanner: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderRadius: theme.radii.md,
+    borderCurve: theme.components.card.borderCurve,
+    padding: theme.spacing.md,
+  },
+  flexCopy: {
+    flex: 1,
   },
 });

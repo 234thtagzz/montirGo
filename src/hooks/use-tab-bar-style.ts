@@ -1,33 +1,31 @@
+import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Brand } from '@/constants/brand';
+import { useAppTheme } from '@/theme';
 
 /** Tinggi area ikon + label tab (tanpa inset sistem). */
-const CONTENT_HEIGHT = 58;
+const CONTENT_HEIGHT = 62;
 /**
  * Jarak minimum dari tepi bawah untuk perangkat yang tidak melaporkan inset
  * (mis. navigasi tombol fisik). Mencegah tab bar menempel di tepi layar.
  */
 const MIN_BOTTOM_INSET = 8;
-const TOP_PADDING = 7;
+const TOP_PADDING = 8;
 
 /**
- * Gaya tab bar bawah yang mengikuti safe-area perangkat.
- *
- * Padding bawah dihitung dari `insets.bottom` supaya tombol tab tidak
- * bertabrakan dengan home indicator iOS atau tombol navigasi Android
- * (gesture maupun 3 tombol). Nilai inset otomatis berubah ketika pengguna
- * mengganti mode navigasi di pengaturan HP.
+ * Gaya tab bar bawah 4-tab yang mengikuti safe-area perangkat dan tema aktif (Light/Dark).
  */
 export function useTabBarStyle() {
   const insets = useSafeAreaInsets();
+  const { theme } = useAppTheme();
   const bottomInset = Math.max(insets.bottom, MIN_BOTTOM_INSET);
 
   return {
     height: CONTENT_HEIGHT + bottomInset,
     paddingTop: TOP_PADDING,
     paddingBottom: bottomInset,
-    backgroundColor: Brand.surface,
-    borderTopWidth: 1,
-    borderTopColor: Brand.divider,
+    backgroundColor: theme.colors.tabBarBg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.dividerHairline,
+    elevation: 0,
   };
 }

@@ -1,551 +1,598 @@
-import { Ionicons } from "@/components/ui/icon";
-import { ScreenHeader } from "@/components/ui/screen-header";
-import { Brand, Radius, ScreenPadding, Space, Type } from "@/constants/brand";
+import { useEffect, useRef, useState } from 'react';
 import {
-  AI_DISCLAIMER,
-  AI_MODES,
-  AI_SUGGESTIONS,
-  getAssistantIntro,
-  getAssistantSubtitle,
-  getInputPlaceholder,
-  type AssistantMode,
-  type AssistantPersona,
-  type AssistantVehicleOption,
-} from "@/features/ai-assistant/constants";
-import {
-  askAssistant,
-  type ChatMessage,
-} from "@/features/ai-assistant/service";
-import { useRef, useState } from "react";
-import {
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
-} from "react-native";
+} from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '@/components/ui/button';
+import { CustomIcon } from '@/components/ui/custom-icon';
+import { Ionicons } from '@/components/ui/icon';
+import { Surface } from '@/components/ui/surface';
+import { AppText } from '@/components/ui/text';
+import { useToast } from '@/components/ui/toast';
+import {
+  UNIFIED_DISCLAIMER,
+  UNIFIED_PLACEHOLDER,
+  UNIFIED_SUGGESTIONS,
+  getAssistantSubtitle,
+  getUnifiedGreeting,
+  type AssistantPersona,
+  type AssistantVehicleOption,
+} from '@/features/ai-assistant/constants';
+import {
+  askAssistant,
+  type ChatMessage,
+} from '@/features/ai-assistant/service';
+import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 interface AssistantChatProps {
   persona: AssistantPersona;
-  /** Order terkait, dipakai server untuk menyimpan transkrip diagnosa. */
   requestId?: string;
-  /** Pilihan kendaraan dari Garasi (khusus client). */
   vehicles?: AssistantVehicleOption[];
+  showBack?: boolean;
 }
 
-const EMPTY_THREADS: Record<AssistantMode, ChatMessage[]> = {
-  diagnose: [],
-  sparepart: [],
-};
+interface DisplayMessage extends ChatMessage {
+  id: string;
+  time: string;
+}
+
+function nowTimeLabel(): string {
+  return new Date().toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function makeMessageId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function TypingDot({ delayMs }: { delayMs: number }) {
+  const styles = useThemedStyles(createStyles);
+  const reduceMotion = useReducedMotion();
+  const opacity = useSharedValue(reduceMotion ? 0.85 : 0.35);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      opacity.set(0.85);
+      return;
+    }
+    opacity.set(
+      withDelay(
+        delayMs,
+        withRepeat(
+          withSequence(
+            withTiming(1, { duration: 360 }),
+            withTiming(0.3, { duration: 360 }),
+          ),
+          -1,
+          false,
+        ),
+      ),
+    );
+  }, [delayMs, opacity, reduceMotion]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  return <Animated.View style={[styles.typingDot, animatedStyle]} />;
+}
 
 /**
- * Layar chat AI bersama untuk client dan montir.
- *
- * Dua mode dipisah agar konteks tidak tercampur: `diagnose` untuk gejala
- * kerusakan, `sparepart` untuk tanya harga part. Tiap mode punya riwayat
- * sendiri, dan client bisa memilih kendaraan dari Garasi sebagai konteks.
+ * Layar chat AI terpadu bergaya clean mobile messaging (header ringkas,
+ * avatar rata atas sejajar sudut bubble, tanpa klutter mode/chip, & input mengambang).
  */
 export function AssistantChat({
   persona,
   requestId,
   vehicles,
+  showBack = true,
 }: AssistantChatProps) {
-  const [mode, setMode] = useState<AssistantMode>("diagnose");
-  const [threads, setThreads] =
-    useState<Record<AssistantMode, ChatMessage[]>>(EMPTY_THREADS);
-  const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
-  const [vehicleId, setVehicleId] = useState<string | null>(null);
-  const listRef = useRef<FlatList<ChatMessage>>(null);
+  const router = useRouter();
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const insets = useSafeAreaInsets();
+  const { showToast } = useToast();
 
-  const messages = threads[mode];
-  const intro = getAssistantIntro(mode, persona);
-  const suggestions = AI_SUGGESTIONS[mode];
-  const selectedVehicle = vehicles?.find((vehicle) => vehicle.id === vehicleId);
+  const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [failedPrompt, setFailedPrompt] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const listRef = useRef<FlatList<DisplayMessage>>(null);
+
+  const greeting = getUnifiedGreeting(persona);
+  const suggestions = UNIFIED_SUGGESTIONS[persona];
 
   const scrollToEnd = (animated = true) => {
-    setTimeout(() => listRef.current?.scrollToEnd({ animated }), 100);
+    setTimeout(() => listRef.current?.scrollToEnd({ animated }), 90);
   };
 
-  const switchMode = (next: AssistantMode) => {
-    if (next === mode || sending) return;
-    setMode(next);
-    setInput("");
-    scrollToEnd(false);
+  const resetThread = () => {
+    if (sending) return;
+    setMessages([]);
+    setFailedPrompt(null);
+    setInput('');
   };
 
-  const send = async (text: string) => {
-    const content = text.trim();
-    if (!content || sending) return;
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace(persona === 'mechanic' ? '/(mechanic)/(tabs)' : '/(client)/(tabs)');
+  };
 
-    const activeMode = mode;
-    const next: ChatMessage[] = [
-      ...threads[activeMode],
-      { role: "user", content },
-    ];
-    setThreads((prev) => ({ ...prev, [activeMode]: next }));
-    setInput("");
+  const buildBackgroundVehicleContext = () => {
+    const primary = vehicles?.[0];
+    if (!primary) return undefined;
+    if (!primary.type) return primary.label;
+    const typeLabel =
+      primary.type === 'motor'
+        ? 'Sepeda motor'
+        : primary.type === 'mobil'
+          ? 'Mobil'
+          : primary.type;
+    return `${typeLabel} — ${primary.label}`;
+  };
+
+  const runCompletion = async (history: DisplayMessage[], lastUserText: string) => {
     setSending(true);
-    const vehicleContext = selectedVehicle
-      ? selectedVehicle.type
-        ? `${selectedVehicle.type === 'motor' ? 'Sepeda motor' : selectedVehicle.type === 'mobil' ? 'Mobil' : selectedVehicle.type} — ${selectedVehicle.label}`
-        : selectedVehicle.label
-      : undefined;
-
+    setFailedPrompt(null);
     try {
-      const reply = await askAssistant(next, {
+      const apiMessages: ChatMessage[] = history.map(({ role, content }) => ({
+        role,
+        content,
+      }));
+      const reply = await askAssistant(apiMessages, {
         requestId,
-        vehicle: vehicleContext,
-        mode: activeMode,
+        vehicle: buildBackgroundVehicleContext(),
+        mode: 'general',
         persona,
       });
-      setThreads((prev) => ({
+      setMessages((prev) => [
         ...prev,
-        [activeMode]: [
-          ...prev[activeMode],
-          { role: "assistant", content: reply },
-        ],
-      }));
+        {
+          id: makeMessageId(),
+          role: 'assistant',
+          content: reply,
+          time: nowTimeLabel(),
+        },
+      ]);
     } catch (e) {
-      Alert.alert(
-        "AI tidak tersedia",
-        e instanceof Error ? e.message : "Coba lagi nanti.",
-      );
+      setFailedPrompt(lastUserText);
+      showToast({
+        tone: 'danger',
+        title: 'AI tidak tersedia',
+        message: e instanceof Error ? e.message : 'Coba lagi nanti.',
+      });
     } finally {
       setSending(false);
       scrollToEnd();
     }
   };
 
+  const send = async (text: string) => {
+    const content = text.trim();
+    if (!content || sending) return;
+
+    const next: DisplayMessage[] = [
+      ...messages,
+      {
+        id: makeMessageId(),
+        role: 'user',
+        content,
+        time: nowTimeLabel(),
+      },
+    ];
+    setMessages(next);
+    setInput('');
+    await runCompletion(next, content);
+  };
+
+  const retryLast = async () => {
+    if (sending || !failedPrompt) return;
+    await runCompletion(messages, failedPrompt);
+  };
+
+  const listFooter = sending ? (
+    <View style={styles.messageRow}>
+      <CustomIcon
+        name="ai-assistant"
+        size={20}
+        badge="circle"
+        badgeSize={32}
+        badgeTone="brand"
+      />
+      <View style={[styles.bubble, styles.assistant, styles.typingBubble]}>
+        <TypingDot delayMs={0} />
+        <TypingDot delayMs={150} />
+        <TypingDot delayMs={300} />
+      </View>
+    </View>
+  ) : undefined;
+
   return (
     <View style={styles.screen}>
-      <ScreenHeader
-        title="AI Asisten"
-        subtitle={getAssistantSubtitle(persona)}
-        showBack={false}
-      />
-
-      <View style={styles.segmentWrap}>
-        <View style={styles.segment}>
-          {AI_MODES.map((item) => {
-            const active = item.id === mode;
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Mode ${item.label}`}
-                disabled={sending}
-                onPress={() => switchMode(item.id)}
-                style={[styles.segmentItem, active && styles.segmentItemActive]}
-              >
-                <Ionicons
-                  name={item.icon}
-                  size={14}
-                  color={active ? Brand.volt : Brand.textMuted}
-                />
-                <Text
-                  style={[
-                    styles.segmentText,
-                    active && styles.segmentTextActive,
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {vehicles && vehicles.length > 0 ? (
-        <View style={styles.vehicleWrap}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.vehicleRow}
-            keyboardShouldPersistTaps="handled"
+      <View style={[styles.header, { paddingTop: insets.top + theme.spacing.xs }]}>
+        {showBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
+            hitSlop={6}
+            onPress={handleBack}
+            style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: vehicleId === null }}
-              onPress={() => setVehicleId(null)}
-              style={[
-                styles.vehicleChip,
-                vehicleId === null && styles.vehicleChipActive,
-              ]}
-            >
-              <Ionicons
-                name="globe-outline"
-                size={12}
-                color={vehicleId === null ? Brand.volt : Brand.textMuted}
-              />
-              <Text
-                style={[
-                  styles.vehicleText,
-                  vehicleId === null && styles.vehicleTextActive,
-                ]}
-              >
-                Umum
-              </Text>
-            </Pressable>
-            {vehicles.map((vehicle) => {
-              const active = vehicle.id === vehicleId;
-              return (
-                <Pressable
-                  key={vehicle.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setVehicleId(vehicle.id)}
-                  style={[
-                    styles.vehicleChip,
-                    active && styles.vehicleChipActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={vehicle.type === 'motor' ? 'bicycle-outline' : 'car-sport-outline'}
-                    size={12}
-                    color={active ? Brand.volt : Brand.textMuted}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.vehicleText,
-                      active && styles.vehicleTextActive,
-                    ]}
-                  >
-                    {vehicle.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+            <Ionicons name="arrow-back" size={22} color={theme.colors.textPrimary} />
+          </Pressable>
+        ) : null}
+
+        <CustomIcon
+          name="ai-assistant"
+          size={22}
+          badge="circle"
+          badgeSize={36}
+          badgeTone="brand"
+        />
+
+        <View style={styles.headerCopy}>
+          <AppText variant="bodyStrong" numberOfLines={1}>
+            MontirGo AI
+          </AppText>
+          <AppText variant="caption" tone="secondary" numberOfLines={1}>
+            {getAssistantSubtitle(persona)}
+          </AppText>
         </View>
-      ) : null}
+
+        {messages.length > 0 && !sending ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Mulai percakapan baru"
+            hitSlop={6}
+            onPress={resetThread}
+            style={({ pressed }) => [styles.newChatBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="create-outline" size={20} color={theme.colors.textPrimary} />
+          </Pressable>
+        ) : null}
+      </View>
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={90}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={72}
       >
         <FlatList
           ref={listRef}
           data={messages}
-          keyExtractor={(_, index) => String(index)}
+          keyExtractor={(item) => item.id}
           style={styles.list}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            messages.length === 0 && styles.listContentEmpty,
+          ]}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() =>
-            listRef.current?.scrollToEnd({ animated: true })
-          }
+          showsVerticalScrollIndicator={false}
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          ListFooterComponent={listFooter}
           ListEmptyComponent={
-            <View>
-              <View style={styles.intro}>
-                <View style={styles.introIcon}>
-                  <Ionicons
-                    name={mode === "sparepart" ? "pricetag" : "sparkles"}
-                    size={20}
-                    color={Brand.volt}
-                  />
-                </View>
-                <View style={styles.introCopy}>
-                  <Text style={styles.introEyebrow}>{intro.eyebrow}</Text>
-                  <Text style={styles.introTitle}>{intro.title}</Text>
-                  <Text style={styles.introText}>{intro.text}</Text>
-                </View>
+            <View style={styles.emptyWrap}>
+              <CustomIcon
+                name="ai-assistant"
+                size={36}
+                badge="circle"
+                badgeSize={60}
+                badgeTone="brand"
+              />
+              <View style={styles.emptyText}>
+                <AppText variant="h2" style={styles.centeredText}>
+                  {greeting.title}
+                </AppText>
+                <AppText variant="body" tone="secondary" style={styles.centeredText}>
+                  {greeting.subtitle}
+                </AppText>
               </View>
 
-              <Text style={styles.hint}>PERTANYAAN CEPAT</Text>
-              <View style={styles.suggestions}>
+              <View style={styles.suggestionsGrid}>
                 {suggestions.map((suggestion) => (
                   <Pressable
                     key={suggestion}
                     accessibilityRole="button"
-                    onPress={() => send(suggestion)}
-                    style={({ pressed }) => [
-                      styles.suggestion,
-                      pressed && styles.pressed,
-                    ]}
+                    onPress={() => void send(suggestion)}
+                    style={({ pressed }) => [styles.suggestionChip, pressed && styles.pressed]}
                   >
-                    <Text style={styles.suggestionText}>{suggestion}</Text>
-                    <Ionicons
-                      name="arrow-forward"
-                      size={14}
-                      color={Brand.primary}
-                    />
+                    <AppText variant="caption" tone="primary" style={styles.suggestionText}>
+                      {suggestion}
+                    </AppText>
                   </Pressable>
                 ))}
               </View>
+
+              <AppText variant="caption" tone="muted" style={styles.disclaimerText}>
+                {UNIFIED_DISCLAIMER}
+              </AppText>
             </View>
           }
           renderItem={({ item }) => {
-            const isUser = item.role === "user";
+            const isUser = item.role === 'user';
             return (
-              <View
-                style={[styles.messageRow, isUser && styles.messageRowUser]}
-              >
+              <View style={[styles.messageRow, isUser && styles.messageRowUser]}>
                 {!isUser ? (
-                  <View style={styles.avatar}>
-                    <Ionicons name="sparkles" size={12} color={Brand.volt} />
-                  </View>
+                  <CustomIcon
+                    name="ai-assistant"
+                    size={20}
+                    badge="circle"
+                    badgeSize={32}
+                    badgeTone="brand"
+                  />
                 ) : null}
-                <View
-                  style={[
-                    styles.bubble,
-                    isUser ? styles.user : styles.assistant,
-                  ]}
-                >
-                  <Text style={isUser ? styles.userText : styles.assistantText}>
+                <View style={[styles.bubble, isUser ? styles.user : styles.assistant]}>
+                  <AppText variant="body" tone={isUser ? 'inverse' : 'primary'}>
                     {item.content}
-                  </Text>
+                  </AppText>
+                  <AppText
+                    variant="overline"
+                    style={[
+                      styles.timeText,
+                      isUser ? styles.timeUser : styles.timeAssistant,
+                    ]}
+                  >
+                    {item.time}
+                  </AppText>
                 </View>
               </View>
             );
           }}
         />
 
-        {sending ? (
-          <View style={styles.typing}>
-            <Ionicons
-              name="ellipsis-horizontal"
-              size={14}
-              color={Brand.textMuted}
-            />
-            <Text style={styles.typingText}>
-              {mode === "sparepart"
-                ? "AI sedang mengecek kisaran harga…"
-                : "AI sedang menganalisis…"}
-            </Text>
+        {failedPrompt && !sending ? (
+          <View style={styles.retryWrap}>
+            <Surface variant="subtle" padding="sm" style={styles.retryCard}>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={18}
+                color={theme.colors.statusDangerFg}
+              />
+              <AppText variant="caption" tone="danger" style={styles.flexCopy}>
+                Gagal terhubung ke AI. Pertanyaanmu masih tersimpan.
+              </AppText>
+              <Button
+                label="Coba Lagi"
+                size="compact"
+                shape="pill"
+                variant="outlineBrand"
+                onPress={() => void retryLast()}
+              />
+            </Surface>
           </View>
         ) : null}
 
-        <View style={styles.disclaimer}>
-          <Ionicons
-            name="information-circle-outline"
-            size={14}
-            color={Brand.textMuted}
-            style={{ paddingTop: 6 }}
-          />
-          <Text style={styles.disclaimerText}>{AI_DISCLAIMER[mode]}</Text>
-        </View>
-
-        <View style={styles.inputRow}>
-          <TextInput
-            value={input}
-            onChangeText={setInput}
-            placeholder={getInputPlaceholder(mode)}
-            placeholderTextColor={Brand.textMuted}
-            selectionColor={Brand.primary}
-            style={styles.input}
-            multiline
-            editable={!sending}
-            onSubmitEditing={() => send(input)}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Kirim pertanyaan"
-            disabled={sending || !input.trim()}
-            onPress={() => send(input)}
-            style={({ pressed }) => [
-              styles.send,
-              (sending || !input.trim()) && styles.sendDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="arrow-up" size={19} color={Brand.white} />
-          </Pressable>
+        <View
+          style={[
+            styles.composerWrap,
+            { paddingBottom: Math.max(insets.bottom + 14, 22) },
+          ]}
+        >
+          <View style={styles.composerRow}>
+            <TextInput
+              value={input}
+              onChangeText={setInput}
+              placeholder={UNIFIED_PLACEHOLDER}
+              placeholderTextColor={theme.colors.textMuted}
+              selectionColor={theme.colors.borderFocus}
+              style={styles.input}
+              multiline
+              editable={!sending}
+              onSubmitEditing={() => void send(input)}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Kirim pertanyaan"
+              disabled={sending || !input.trim()}
+              onPress={() => void send(input)}
+              style={({ pressed }) => [
+                styles.send,
+                (sending || !input.trim()) && styles.sendDisabled,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="arrow-up" size={20} color={theme.colors.actionPrimaryFg} />
+            </Pressable>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Brand.background },
-  flex: { flex: 1 },
-  segmentWrap: {
-    paddingHorizontal: ScreenPadding,
-    paddingBottom: Space.sm,
-    backgroundColor: Brand.background,
-  },
-  segment: {
-    flexDirection: "row",
-    gap: Space.xs,
-    padding: 4,
-    borderRadius: Radius.md,
-    backgroundColor: Brand.surface,
-    borderWidth: 1,
-    borderColor: Brand.border,
-  },
-  segmentItem: {
+const createStyles = (theme: AppTheme) => ({
+  screen: {
     flex: 1,
-    minHeight: 38,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingHorizontal: Space.sm,
-    borderRadius: Radius.sm,
+    backgroundColor: theme.colors.bgCanvas,
   },
-  segmentItemActive: { backgroundColor: Brand.ink },
-  segmentText: { fontSize: 12, fontWeight: "600", color: Brand.textSecondary },
-  segmentTextActive: { color: Brand.white, fontWeight: "700" },
-  vehicleWrap: { backgroundColor: Brand.background, paddingBottom: Space.sm },
-  vehicleRow: { paddingHorizontal: ScreenPadding, gap: Space.sm },
-  vehicleChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    maxWidth: 210,
-    paddingHorizontal: Space.md,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-    backgroundColor: Brand.surface,
-    borderWidth: 1,
-    borderColor: Brand.border,
+  header: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.bgSurface,
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingBottom: theme.spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.dividerHairline,
   },
-  vehicleChipActive: { backgroundColor: Brand.ink, borderColor: Brand.ink },
-  vehicleText: {
-    fontSize: 11.5,
-    fontWeight: "600",
-    color: Brand.textSecondary,
-  },
-  vehicleTextActive: { color: Brand.white, fontWeight: "700" },
-  list: { flex: 1 },
-  listContent: {
-    paddingHorizontal: ScreenPadding,
-    paddingTop: Space.md,
-    paddingBottom: Space.md,
-  },
-  intro: {
-    flexDirection: "row",
-    gap: Space.md,
-    backgroundColor: Brand.ink,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Brand.inkBorder,
-    padding: Space.lg,
-  },
-  introIcon: {
+  headerBack: {
     width: 40,
     height: 40,
-    borderRadius: Radius.sm,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
+    borderRadius: 20,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    marginLeft: -theme.spacing.xs,
   },
-  introCopy: { flex: 1 },
-  introEyebrow: { ...Type.micro, fontSize: 8.5, color: Brand.inkMuted },
-  introTitle: { ...Type.title, color: Brand.white, marginTop: 2 },
-  introText: {
-    fontSize: 11.5,
-    color: Brand.inkText,
-    lineHeight: 16,
-    marginTop: 4,
+  headerCopy: {
+    flex: 1,
+    gap: 1,
   },
-  hint: {
-    ...Type.micro,
-    color: Brand.textMuted,
-    marginTop: Space.xl,
-    marginBottom: Space.sm,
+  newChatBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  suggestions: { gap: Space.sm },
-  suggestion: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: Space.md,
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.md,
+  flex: { flex: 1 },
+  flexCopy: { flex: 1 },
+  list: { flex: 1 },
+  listContent: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.sm,
+  },
+  listContentEmpty: {
+    flexGrow: 1,
+    justifyContent: 'center' as const,
+  },
+  emptyWrap: {
+    alignItems: 'center' as const,
+    gap: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.sm,
+  },
+  emptyText: {
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  centeredText: {
+    textAlign: 'center' as const,
+  },
+  suggestionsGrid: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  suggestionChip: {
+    backgroundColor: theme.colors.bgSurface,
+    borderRadius: theme.radii.pill,
     borderWidth: 1,
-    borderColor: Brand.divider,
-    paddingHorizontal: Space.md,
-    minHeight: 48,
+    borderColor: theme.colors.borderSubtle,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
   },
-  suggestionText: { flex: 1, fontSize: 12, color: Brand.text, lineHeight: 17 },
-  messageRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: Space.sm,
-    marginVertical: 4,
-  },
-  messageRowUser: { justifyContent: "flex-end" },
-  avatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Brand.ink,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bubble: { maxWidth: "82%", padding: Space.md, borderRadius: Radius.md },
-  user: { backgroundColor: Brand.primary, borderBottomRightRadius: 4 },
-  assistant: {
-    backgroundColor: Brand.surface,
-    borderWidth: 1,
-    borderColor: Brand.divider,
-    borderBottomLeftRadius: 4,
-  },
-  userText: { color: Brand.white, fontSize: 13, lineHeight: 19 },
-  assistantText: { color: Brand.text, fontSize: 13, lineHeight: 19 },
-  typing: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: ScreenPadding,
-    paddingBottom: Space.xs,
-  },
-  typingText: { fontSize: 11, color: Brand.textMuted },
-  disclaimer: {
-    flexDirection: "row",
-    gap: 5,
-    alignItems: "flex-start",
-    paddingHorizontal: ScreenPadding,
-    paddingBottom: Space.sm,
+  suggestionText: {
+    fontFamily: theme.fontFamily.medium,
   },
   disclaimerText: {
-    flex: 1,
-    fontSize: 10,
-    color: Brand.textMuted,
-    lineHeight: 14,
-    paddingTop: 6,
+    textAlign: 'center' as const,
+    paddingHorizontal: theme.spacing.md,
   },
-  inputRow: {
-    flexDirection: "row",
-    gap: Space.sm,
-    alignItems: "flex-end",
-    paddingHorizontal: ScreenPadding,
-    paddingTop: Space.sm,
-    paddingBottom: Space.md,
-    borderTopWidth: 1,
-    borderTopColor: Brand.divider,
-    backgroundColor: Brand.surface,
+  messageRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: theme.spacing.sm,
+    marginVertical: 5,
+  },
+  messageRowUser: {
+    justifyContent: 'flex-end' as const,
+  },
+  bubble: {
+    maxWidth: '80%' as const,
+    paddingHorizontal: theme.spacing.md,
+    paddingTop: theme.spacing.sm,
+    paddingBottom: theme.spacing.xs,
+    borderRadius: theme.radii.lg,
+    gap: 4,
+  },
+  user: {
+    backgroundColor: theme.colors.actionPrimaryBg,
+    borderTopRightRadius: 4,
+  },
+  assistant: {
+    backgroundColor: theme.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    borderTopLeftRadius: 4,
+  },
+  typingBubble: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    paddingVertical: theme.spacing.md,
+  },
+  typingDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: theme.colors.actionPrimaryBg,
+  },
+  timeText: {
+    ...theme.tabularNums,
+    alignSelf: 'flex-end' as const,
+    textTransform: 'none' as const,
+  },
+  timeUser: {
+    color: theme.colors.textInverseMuted,
+  },
+  timeAssistant: {
+    color: theme.colors.textMuted,
+  },
+  retryWrap: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingBottom: theme.spacing.xs,
+  },
+  retryCard: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.sm,
+    borderColor: theme.colors.statusDangerBorder,
+  },
+  composerWrap: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingTop: theme.spacing.xs,
+    backgroundColor: theme.colors.bgCanvas,
+  },
+  composerRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-end' as const,
+    gap: theme.spacing.sm,
   },
   input: {
     flex: 1,
-    backgroundColor: Brand.background,
-    borderRadius: Radius.pill,
+    backgroundColor: theme.colors.bgSurface,
+    borderRadius: theme.radii.pill,
     borderWidth: 1,
-    borderColor: Brand.border,
-    paddingHorizontal: Space.lg,
-    paddingVertical: 12,
-    fontSize: 13.5,
-    color: Brand.text,
-    maxHeight: 110,
+    borderColor: theme.colors.borderDefault,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm,
+    fontFamily: theme.fontFamily.regular,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.textPrimary,
+    minHeight: theme.touchTarget.min,
+    maxHeight: 116,
   },
   send: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: Brand.ink,
-    alignItems: "center",
-    justifyContent: "center",
+    width: theme.touchTarget.min,
+    height: theme.touchTarget.min,
+    borderRadius: theme.touchTarget.min / 2,
+    backgroundColor: theme.colors.actionPrimaryBg,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  sendDisabled: { opacity: 0.35 },
-  pressed: { opacity: 0.8 },
+  sendDisabled: { opacity: 0.4 },
+  pressed: { opacity: 0.78 },
 });

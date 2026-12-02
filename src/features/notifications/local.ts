@@ -6,10 +6,16 @@
 // development/production.
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { Brand } from '@/constants/brand';
+import {
+  ORDER_LIVE_PROGRESS_CHANNEL_ID,
+  ORDERS_URGENT_CHANNEL_ID,
+  registerOrderNotificationCategories,
+} from '@/features/notifications/live-order-notification';
+import { lightTheme } from '@/theme';
 
 export const REQUESTS_CHANNEL_ID = 'requests';
-export const ORDERS_CHANNEL_ID = 'orders';
+export const ORDERS_CHANNEL_ID = ORDERS_URGENT_CHANNEL_ID;
+export { ORDER_LIVE_PROGRESS_CHANNEL_ID, ORDERS_URGENT_CHANNEL_ID };
 
 // Suara notifikasi kustom yang didaftarkan di plugin `expo-notifications`
 // pada `app.json` (`sounds`). iOS mewajibkan nama file beserta ekstensinya,
@@ -22,54 +28,67 @@ const ALERT_SOUND =
 /** Menentukan layar yang dibuka saat notifikasi lokal diketuk. */
 export type LocalAlertAudience = 'client' | 'mechanic';
 
-// Banner tetap tampil walau aplikasi sedang dibuka.
+// Banner urgent tetap tampil walau aplikasi sedang dibuka, sedangkan live progress
+// silent hanya diperbarui di notification drawer tanpa menjatuhkan banner.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const data = notification.request.content.data as { silent?: unknown } | undefined;
+    const isSilent = data?.silent === true;
+    return {
+      shouldShowBanner: !isSilent,
+      shouldShowList: true,
+      shouldPlaySound: !isSilent,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 let channelReady = false;
 
 // `Notifications.IosAuthorizationStatus.PROVISIONAL` dan
-// `Notifications.AndroidImportance.HIGH` adalah enum re-export yang tidak
-// terbaca oleh rule eslint import/namespace.
+// `Notifications.AndroidImportance` adalah enum re-export yang tidak
+// selalu terbaca oleh rule eslint import/namespace.
 const IOS_PROVISIONAL = 3;
+const ANDROID_IMPORTANCE_LOW = 4;
 const ANDROID_IMPORTANCE_HIGH = 6;
 
 function isGranted(status: Notifications.NotificationPermissionsStatus): boolean {
   return status.granted || status.ios?.status === IOS_PROVISIONAL;
 }
 
-/** Siapkan channel Android + minta izin notifikasi (sekali per sesi). */
+/** Siapkan 3 channel Android (urgent vs silent progress) + minta izin notifikasi. */
 export async function prepareNotifications(): Promise<boolean> {
   if (Platform.OS === 'android' && !channelReady) {
     channelReady = true;
-    await Notifications.setNotificationChannelAsync(REQUESTS_CHANNEL_ID, {
-      name: 'Request masuk',
-      description: 'Pemberitahuan saat ada request baru di sekitarmu.',
-      importance: ANDROID_IMPORTANCE_HIGH as Notifications.AndroidImportance,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: Brand.primary,
-      sound: ALERT_SOUND,
-    }).catch(() => {
-      // Channel gagal dibuat — notifikasi tetap memakai channel bawaan sistem.
-    });
-
-    await Notifications.setNotificationChannelAsync(ORDERS_CHANNEL_ID, {
-      name: 'Pesanan',
-      description: 'Pemberitahuan status pesanan dan konfirmasi montir.',
-      importance: ANDROID_IMPORTANCE_HIGH as Notifications.AndroidImportance,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: Brand.primary,
-      sound: ALERT_SOUND,
-    }).catch(() => {
-      // Channel gagal dibuat — notifikasi tetap memakai channel bawaan sistem.
-    });
+    await Promise.all([
+      Notifications.setNotificationChannelAsync(REQUESTS_CHANNEL_ID, {
+        name: 'Request masuk',
+        description: 'Pemberitahuan saat ada request baru di sekitarmu.',
+        importance: ANDROID_IMPORTANCE_HIGH as Notifications.AndroidImportance,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: lightTheme.colors.actionPrimaryBg,
+        sound: ALERT_SOUND,
+      }).catch(() => {}),
+      Notifications.setNotificationChannelAsync(ORDERS_URGENT_CHANNEL_ID, {
+        name: 'Aksi & Konfirmasi Pesanan',
+        description: 'Notifikasi penting saat montir mengajukan diri, kirim estimasi, atau tagihan.',
+        importance: ANDROID_IMPORTANCE_HIGH as Notifications.AndroidImportance,
+        vibrationPattern: [0, 250, 200, 250],
+        lightColor: lightTheme.colors.actionPrimaryBg,
+        sound: ALERT_SOUND,
+      }).catch(() => {}),
+      Notifications.setNotificationChannelAsync(ORDER_LIVE_PROGRESS_CHANNEL_ID, {
+        name: 'Progres Perjalanan Montir',
+        description: 'Pembaruan status dan estimasi waktu tiba secara senyap.',
+        importance: ANDROID_IMPORTANCE_LOW as Notifications.AndroidImportance,
+        enableVibrate: false,
+        sound: null,
+        lightColor: lightTheme.colors.actionPrimaryBg,
+      }).catch(() => {}),
+    ]);
   }
+
+  await registerOrderNotificationCategories();
 
   try {
     const current = await Notifications.getPermissionsAsync();
@@ -91,6 +110,10 @@ interface LocalAlertInput {
   type?: string | null;
   /** Siapa penerima notifikasi; menentukan tujuan navigasi. */
   audience?: LocalAlertAudience;
+  /** Urgent = bunyi + heads-up; non-urgent pada client = silent drawer update. */
+  urgent?: boolean;
+  categoryIdentifier?: string;
+  threadIdentifier?: string;
 }
 
 /** Tampilkan notifikasi lokal seketika di notification shade HP. */
@@ -100,18 +123,39 @@ export async function presentLocalAlert({
   requestId,
   type,
   audience = 'mechanic',
+  urgent = true,
+  categoryIdentifier,
+  threadIdentifier,
 }: LocalAlertInput): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  const isSilentClient = audience === 'client' && !urgent;
+  const channelId =
+    audience === 'client'
+      ? isSilentClient
+        ? ORDER_LIVE_PROGRESS_CHANNEL_ID
+        : ORDERS_URGENT_CHANNEL_ID
+      : REQUESTS_CHANNEL_ID;
+
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body: body ?? undefined,
-        sound: ALERT_SOUND,
-        data: requestId ? { requestId, audience, type: type ?? null } : {},
+        sound: isSilentClient ? false : ALERT_SOUND,
+        color: lightTheme.colors.actionPrimaryBg,
+        categoryIdentifier,
+        threadIdentifier: threadIdentifier ?? (requestId ? `order-${requestId}` : undefined),
+        data: requestId
+          ? {
+              requestId,
+              audience,
+              type: type ?? null,
+              silent: isSilentClient,
+            }
+          : { silent: isSilentClient },
       },
-      trigger: {
-        channelId: audience === 'client' ? ORDERS_CHANNEL_ID : REQUESTS_CHANNEL_ID,
-      },
+      trigger: Platform.OS === 'android' ? { channelId } : null,
     });
   } catch {
     // Notifikasi bersifat pelengkap — jangan sampai mengganggu alur aplikasi.

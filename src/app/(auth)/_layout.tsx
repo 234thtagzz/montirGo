@@ -1,12 +1,17 @@
 import { Stack } from 'expo-router';
 
+export const unstable_settings = { anchor: 'welcome' };
+
 /**
- * Layout grup autentikasi (login, daftar, pilih peran).
- *
- * Tanpa file ini grup `(auth)` tidak terdaftar sebagai satu route di root
- * Stack, sehingga muncul peringatan:
- * `[Layout children]: No route named "(auth)" exists in nested children`.
+ * Layout grup autentikasi (welcome, login, pilih peran, daftar 2 langkah, admin-only).
  */
 export default function AuthLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+      }}
+    />
+  );
 }

@@ -1,0 +1,5 @@
+{
+  "$comment": "Baseline ratchet untuk migrasi Calm Utility (Tahap 1 -> Tahap 3). File di src/theme/** dan src/components/ui/** harus 0 pelanggaran.",
+  "hardcodedValues": {},
+  "alertCalls": {}
+}

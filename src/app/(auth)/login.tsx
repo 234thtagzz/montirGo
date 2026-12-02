@@ -1,29 +1,48 @@
-import { Alert, StyleSheet, Text, View } from 'react-native';
-import { useState } from 'react';
-import { Link, useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/button';
+import { AppText } from '@/components/ui/text';
+import type { TextFieldRef } from '@/components/ui/text-field';
+import { useToast } from '@/components/ui/toast';
 import { AuthField } from '@/features/auth/components/auth-field';
 import { AuthScreen } from '@/features/auth/components/auth-screen';
 import { getAuthErrorMessage, useAuth } from '@/features/auth/service';
-import { Brand, Space } from '@/constants/brand';
+import { useThemedStyles, type AppTheme } from '@/theme';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Layar Login native mobile (full-bleed datar, input filled, pill CTA di thumb zone).
+ * Catatan: Fitur "Lupa kata sandi?" sengaja ditunda (terdokumentasi di docs/plan/phase-1-welcome-auth.md).
+ */
 export default function LoginScreen() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const styles = useThemedStyles(createStyles);
+  const { showToast } = useToast();
   const { login } = useAuth();
   const router = useRouter();
 
+  const passwordRef = useRef<TextFieldRef>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const trimmedEmail = email.trim();
+  const emailError = !trimmedEmail
+    ? 'Email wajib diisi.'
+    : !EMAIL_RE.test(trimmedEmail)
+      ? 'Masukkan format email yang valid.'
+      : null;
+  const passwordError = !password ? 'Kata sandi wajib diisi.' : null;
+
   const handleLogin = async () => {
-    if (!email.trim() || !password) {
-      Alert.alert('Login Gagal', 'Email dan kata sandi wajib diisi.');
-      return;
-    }
+    setSubmitted(true);
+    if (emailError || passwordError) return;
+
     setLoading(true);
     try {
-      const { user } = await login({ email: email.trim().toLowerCase(), password });
-      // Navigasi sesuai role asli dari database.
-      // Akun admin hanya boleh memakai panel web, bukan aplikasi mobile.
+      const { user } = await login({ email: trimmedEmail.toLowerCase(), password });
       if (user.role === 'ADMIN') {
         router.replace('/(auth)/admin-only');
       } else if (user.role === 'MONTIR') {
@@ -32,7 +51,11 @@ export default function LoginScreen() {
         router.replace('/(client)/(tabs)');
       }
     } catch (error) {
-      Alert.alert('Login Gagal', getAuthErrorMessage(error, 'Email atau kata sandi salah.'));
+      showToast({
+        tone: 'danger',
+        title: 'Login gagal',
+        message: getAuthErrorMessage(error, 'Email atau kata sandi salah.'),
+      });
     } finally {
       setLoading(false);
     }
@@ -40,12 +63,44 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen
-      title="Masuk ke akun"
-      subtitle="Gunakan email dan kata sandi yang terdaftar untuk melanjutkan."
+      showBack
+      backFallback="/(auth)/welcome"
+      title="Selamat datang kembali"
+      subtitle="Masuk dengan akun MontirGo kamu untuk melanjutkan."
+      footer={
+        <>
+          <Button
+            label="Masuk"
+            trailingIcon="arrow-forward"
+            shape="pill"
+            size="cta"
+            fullWidth
+            loading={loading}
+            onPress={() => void handleLogin()}
+          />
+          <View style={styles.switchRow}>
+            <AppText variant="body" tone="secondary">
+              Belum punya akun?
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Daftar akun baru"
+              hitSlop={8}
+              onPress={() => router.push('/(auth)/choose-role')}
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <AppText variant="bodyStrong" tone="brand">
+                Daftar sekarang
+              </AppText>
+            </Pressable>
+          </View>
+        </>
+      }
     >
       <AuthField
         label="Email"
         icon="mail-outline"
+        required
         placeholder="nama@email.com"
         value={email}
         onChangeText={setEmail}
@@ -54,10 +109,16 @@ export default function LoginScreen() {
         keyboardType="email-address"
         textContentType="emailAddress"
         returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
+        error={emailError}
+        showError={submitted}
       />
       <AuthField
+        inputRef={passwordRef}
         label="Kata sandi"
         icon="lock-closed-outline"
+        required
         placeholder="Masukkan kata sandi"
         value={password}
         onChangeText={setPassword}
@@ -66,39 +127,23 @@ export default function LoginScreen() {
         autoComplete="current-password"
         textContentType="password"
         returnKeyType="done"
-        onSubmitEditing={handleLogin}
+        error={passwordError}
+        showError={submitted}
+        onSubmitEditing={() => void handleLogin()}
       />
-
-      <Button
-        label="Masuk"
-        icon="log-in-outline"
-        loading={loading}
-        onPress={handleLogin}
-        style={styles.submit}
-      />
-
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>Belum punya akun?</Text>
-        <Link href="/(auth)/register" style={styles.link}>
-          Daftar sekarang
-        </Link>
-      </View>
     </AuthScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  submit: { marginTop: Space.xl },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: Space.xxl,
-    paddingTop: Space.lg,
-    borderTopWidth: 1,
-    borderTopColor: Brand.divider,
+const createStyles = (theme: AppTheme) => ({
+  switchRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: theme.spacing.xs,
+    paddingTop: theme.spacing.xs,
   },
-  footerText: { fontSize: 12.5, color: Brand.textSecondary },
-  link: { fontSize: 12.5, fontWeight: '700', color: Brand.primary },
+  pressed: {
+    opacity: 0.7,
+  },
 });

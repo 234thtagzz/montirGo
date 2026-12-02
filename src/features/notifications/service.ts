@@ -42,6 +42,17 @@ export async function listMyNotifications(limit = 50): Promise<AppNotification[]
   return (data ?? []) as AppNotification[];
 }
 
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  const id = await getMyId();
+  const { error } = await supabase
+    .from('notifications')
+    .update({ is_read: true })
+    .eq('id', notificationId)
+    .eq('user_id', id)
+    .eq('is_read', false);
+  if (error) throw error;
+}
+
 export async function markAllNotificationsRead(): Promise<void> {
   const id = await getMyId();
   const { error } = await supabase

@@ -1,12 +1,12 @@
 import type { IconName } from '@/components/ui/icon';
 
-/** Dua fokus percakapan: diagnosis kerusakan dan tanya harga sparepart. */
-export type AssistantMode = 'diagnose' | 'sparepart';
+/** Mode percakapan AI (`general` terpadu untuk chat bebas, plus mode historis). */
+export type AssistantMode = 'general' | 'diagnose' | 'sparepart';
 
 /** Siapa yang sedang memakai chat — memengaruhi gaya jawaban AI. */
 export type AssistantPersona = 'client' | 'mechanic';
 
-/** Pilihan kendaraan dari Garasi client untuk konteks harga/diagnosa. */
+/** Pilihan kendaraan dari Garasi client untuk konteks harga/diagnosa di background. */
 export interface AssistantVehicleOption {
   id: string;
   label: string;
@@ -22,7 +22,46 @@ export const AI_MODES: readonly {
   { id: 'sparepart', label: 'Harga Sparepart', icon: 'pricetag-outline' },
 ];
 
+export const UNIFIED_SUGGESTIONS: Record<AssistantPersona, string[]> = {
+  client: [
+    'Motor mogok tidak bisa distarter',
+    'Kisaran harga aki & jasa pasang',
+    'Rem bunyi berdecit saat direm',
+    'Mobil overheat di perjalanan',
+  ],
+  mechanic: [
+    'Langkah cek motor brebet saat digas',
+    'Kisaran harga jual kampas rem & jasa',
+    'Ciri alternator mobil lemah',
+    'Panduan cek aki & kiprok motor',
+  ],
+};
+
+export const UNIFIED_DISCLAIMER =
+  'Jawaban AI bersifat perkiraan awal, tetap pastikan lewat pemeriksaan langsung.';
+
+export const UNIFIED_PLACEHOLDER = 'Tanya keluhan atau harga sparepart...';
+
+export function getUnifiedGreeting(persona: AssistantPersona): {
+  title: string;
+  subtitle: string;
+} {
+  if (persona === 'mechanic') {
+    return {
+      title: 'Ada kendala teknis atau cek estimasi?',
+      subtitle:
+        'Tanyakan gejala kerusakan, langkah cek cepat, atau kisaran harga sparepart di lapangan.',
+    };
+  }
+  return {
+    title: 'Ada kendala kendaraan atau mau cek harga?',
+    subtitle:
+      'Ceritakan gejala motormu/mobilmu atau tanya kisaran harga sparepart & jasa bengkel.',
+  };
+}
+
 export const AI_SUGGESTIONS: Record<AssistantMode, string[]> = {
+  general: UNIFIED_SUGGESTIONS.client,
   diagnose: [
     'Motor mogok tidak bisa distarter',
     'Mobil overheat di jalan',
@@ -38,6 +77,7 @@ export const AI_SUGGESTIONS: Record<AssistantMode, string[]> = {
 };
 
 export const AI_DISCLAIMER: Record<AssistantMode, string> = {
+  general: UNIFIED_DISCLAIMER,
   diagnose:
     'Asisten AI memberi indikasi awal, bukan diagnosis final. Montir tetap wajib melakukan pemeriksaan langsung.',
   sparepart:
@@ -55,6 +95,15 @@ export function getAssistantIntro(
   mode: AssistantMode,
   persona: AssistantPersona,
 ): AssistantIntro {
+  if (mode === 'general') {
+    const unified = getUnifiedGreeting(persona);
+    return {
+      eyebrow: 'MONTIRGO AI',
+      title: unified.title,
+      text: unified.subtitle,
+    };
+  }
+
   if (mode === 'sparepart') {
     return persona === 'mechanic'
       ? {
@@ -84,11 +133,12 @@ export function getAssistantIntro(
 
 export function getAssistantSubtitle(persona: AssistantPersona): string {
   return persona === 'mechanic'
-    ? 'Diagnosa kerusakan & harga sparepart'
-    : 'Tanya kerusakan & harga sparepart';
+    ? 'Asisten teknis & estimasi'
+    : 'Asisten kendaraan & harga';
 }
 
 export function getInputPlaceholder(mode: AssistantMode): string {
+  if (mode === 'general') return UNIFIED_PLACEHOLDER;
   return mode === 'sparepart'
     ? 'Tanya harga sparepart...'
     : 'Tanya soal kerusakan...';

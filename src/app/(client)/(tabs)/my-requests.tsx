@@ -1,31 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Badge } from '@/components/ui/badge';
+import { CustomIcon, type TierIconName } from '@/components/ui/custom-icon';
+import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
+import { Money } from '@/components/ui/money';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented';
-import { Money } from '@/components/ui/money';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
-import { Ionicons } from '@/components/ui/icon';
-import { Brand, Radius, ScreenPadding, Space, Tabular, Type } from '@/constants/brand';
-import { useSessionUser } from '@/hooks/use-session-user';
-import { useRefreshOnForeground } from '@/hooks/use-foreground';
-import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
-import { supabase } from '@/lib/supabase';
+import { Surface } from '@/components/ui/surface';
+import { AppText } from '@/components/ui/text';
 import { listMyRequests, type ClientOrder } from '@/features/client/service';
 import { ComplaintBadge } from '@/features/complaints/components/complaint-badge';
 import { listMyComplaintRequestIds } from '@/features/complaints/service';
-import { formatVehicleLabel } from '@/features/vehicles/constants';
 import { getStatusMeta, isActiveStatus } from '@/features/service-request/status';
+import { formatVehicleLabel } from '@/features/vehicles/constants';
+import { useRefreshOnForeground } from '@/hooks/use-foreground';
+import { useSessionUser } from '@/hooks/use-session-user';
+import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
+import { supabase } from '@/lib/supabase';
+import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatDayLabel, formatTime } from '@/utils/format';
 
 type FilterKey = 'all' | 'active' | 'done' | 'cancelled';
-
-const FILTERS: SegmentedOption<FilterKey>[] = [
-  { value: 'all', label: 'Semua' },
-  { value: 'active', label: 'Aktif' },
-  { value: 'done', label: 'Selesai' },
-  { value: 'cancelled', label: 'Batal' },
-];
 
 interface DayGroup {
   key: string;
@@ -33,7 +31,17 @@ interface DayGroup {
   orders: ClientOrder[];
 }
 
+function tierIconForOrder(order: ClientOrder): TierIconName {
+  if (order.callout_fee_tier === 'derek') return 'tier-derek';
+  if (order.callout_fee_tier === 'mobil' || order.vehicle_type === 'mobil') {
+    return 'tier-mobil';
+  }
+  return 'tier-motor';
+}
+
 export default function MyRequestsScreen() {
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const { user } = useSessionUser();
   const router = useRouter();
 
@@ -54,7 +62,6 @@ export default function MyRequestsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-    // Badge "ada keluhan" terpisah, kegagalannya tidak mengganggu riwayat.
     void listMyComplaintRequestIds()
       .then((ids) => setComplaintIds(new Set(ids)))
       .catch(() => setComplaintIds(new Set()));
@@ -62,11 +69,10 @@ export default function MyRequestsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load();
     }, [load]),
   );
 
-  // Data & signed URL di-refresh saat app kembali aktif.
   useRefreshOnForeground(load);
 
   useEffect(() => {
@@ -79,7 +85,9 @@ export default function MyRequestsScreen() {
         table: 'service_requests',
         filter: `client_id=eq.${user.id}`,
       },
-      () => load(),
+      () => {
+        void load();
+      },
     );
     subscribeWithResync(channel, () => void load());
     return () => {
@@ -87,13 +95,22 @@ export default function MyRequestsScreen() {
     };
   }, [user?.id, load]);
 
-  const counts = useMemo(
-    () => ({
-      active: orders.filter((order) => isActiveStatus(order.status)).length,
-      done: orders.filter((order) => order.status === 'paid').length,
-      total: orders.length,
-    }),
+  const activeCount = useMemo(
+    () => orders.filter((order) => isActiveStatus(order.status)).length,
     [orders],
+  );
+
+  const filterOptions = useMemo<SegmentedOption<FilterKey>[]>(
+    () => [
+      { value: 'all', label: 'Semua' },
+      {
+        value: 'active',
+        label: activeCount > 0 ? `Aktif (${activeCount})` : 'Aktif',
+      },
+      { value: 'done', label: 'Selesai' },
+      { value: 'cancelled', label: 'Batal' },
+    ],
+    [activeCount],
   );
 
   const groups = useMemo<DayGroup[]>(() => {
@@ -104,15 +121,41 @@ export default function MyRequestsScreen() {
       return true;
     });
 
-    const map = new Map<string, DayGroup>();
-    visible.forEach((order) => {
+    const out: DayGroup[] = [];
+    for (const order of visible) {
       const label = formatDayLabel(order.created_at);
-      const existing = map.get(label);
-      if (existing) existing.orders.push(order);
-      else map.set(label, { key: label, label, orders: [order] });
-    });
-    return Array.from(map.values());
+      const last = out[out.length - 1];
+      if (last && last.label === label) {
+        last.orders.push(order);
+      } else {
+        out.push({ key: `grp-${label}-${order.id}`, label, orders: [order] });
+      }
+    }
+    return out;
   }, [orders, filter]);
+
+  const openReorder = (order: ClientOrder) => {
+    router.push({
+      pathname: '/(client)/request/new',
+      params: {
+        category: order.callout_fee_tier === 'derek' ? 'derek' : 'montir',
+        tier: order.callout_fee_tier,
+        ...(order.vehicle_id ? { vehicleId: order.vehicle_id } : {}),
+      },
+    });
+  };
+
+  const headerComponent = (
+    <View style={styles.listHeader}>
+      <Segmented
+        options={filterOptions}
+        value={filter}
+        onChange={setFilter}
+        style={styles.segmented}
+      />
+      {error ? <ErrorState onRetry={load} /> : null}
+    </View>
+  );
 
   return (
     <View style={styles.screen}>
@@ -125,252 +168,236 @@ export default function MyRequestsScreen() {
       {loading ? (
         <LoadingState message="Memuat pesanan..." />
       ) : (
-        <ScrollView
+        <FlatList
+          data={error ? [] : groups}
+          keyExtractor={(item) => item.key}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={headerComponent}
+          ListEmptyComponent={
+            !error ? (
+              <EmptyState
+                icon="receipt-outline"
+                message={
+                  filter === 'all'
+                    ? 'Belum ada pesanan'
+                    : 'Tidak ada pesanan di filter ini'
+                }
+                hint="Permintaan bantuan montir akan tampil di sini."
+                actionLabel={filter === 'all' ? 'Panggil Montir' : undefined}
+                onPressAction={
+                  filter === 'all'
+                    ? () =>
+                        router.push({
+                          pathname: '/(client)/request/new',
+                          params: { category: 'montir' },
+                        })
+                    : undefined
+                }
+              />
+            ) : undefined
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                load();
+                void load();
               }}
-              tintColor={Brand.primary}
-              colors={[Brand.primary]}
+              tintColor={theme.colors.actionPrimaryAltBg}
+              colors={[theme.colors.actionPrimaryAltBg]}
             />
           }
-        >
-          <View style={styles.summary}>
-            <SummaryStat label="Total" value={counts.total} />
-            <View style={styles.summaryDivider} />
-            <SummaryStat label="Aktif" value={counts.active} accent={Brand.primary} />
-            <View style={styles.summaryDivider} />
-            <SummaryStat label="Selesai" value={counts.done} accent={Brand.green} />
-          </View>
-
-          <Segmented
-            options={FILTERS}
-            value={filter}
-            onChange={setFilter}
-            style={styles.segmented}
-          />
-
-          {error ? (
-            <ErrorState onRetry={load} />
-          ) : groups.length === 0 ? (
-            <EmptyState
-              icon="receipt-outline"
-              message={filter === 'all' ? 'Belum ada pesanan' : 'Tidak ada pesanan di filter ini'}
-              hint="Permintaan bantuan montir akan tampil di sini."
-              actionLabel={filter === 'all' ? 'Butuh Montir' : undefined}
-              onPressAction={
-                filter === 'all'
-                  ? () =>
-                      router.push({
-                        pathname: '/(client)/request/new',
-                        params: { category: 'montir' },
-                      })
-                  : undefined
-              }
-            />
-          ) : (
-            groups.map((group) => (
-              <View key={group.key} style={styles.group}>
-                <Text style={styles.groupLabel}>{group.label}</Text>
-                {group.orders.map((order) => (
-                  <OrderRow
-                    key={order.id}
-                    order={order}
-                    hasComplaint={complaintIds.has(order.id)}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/(client)/orders/[id]',
-                        params: { id: order.id },
-                      })
-                    }
-                  />
+          renderItem={({ item: group }) => (
+            <View style={styles.groupWrap}>
+              <AppText variant="overline" tone="muted" style={styles.groupLabel}>
+                {group.label}
+              </AppText>
+              <Surface variant="default" padding="none" style={styles.groupCard}>
+                {group.orders.map((order, index) => (
+                  <View key={order.id}>
+                    <OrderListRow
+                      order={order}
+                      hasComplaint={complaintIds.has(order.id)}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/(client)/orders/[id]',
+                          params: { id: order.id },
+                        })
+                      }
+                      onReorder={() => openReorder(order)}
+                    />
+                    {index < group.orders.length - 1 ? <HairlineDivider insetLeft={68} /> : null}
+                  </View>
                 ))}
-              </View>
-            ))
+              </Surface>
+            </View>
           )}
-        </ScrollView>
+        />
       )}
     </View>
   );
 }
 
-function SummaryStat({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: number;
-  accent?: string;
-}) {
-  return (
-    <View style={styles.summaryItem}>
-      <Text style={[styles.summaryValue, Tabular, accent ? { color: accent } : null]}>
-        {value}
-      </Text>
-      <Text style={styles.summaryLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function OrderRow({
+function OrderListRow({
   order,
   onPress,
+  onReorder,
   hasComplaint,
 }: {
   order: ClientOrder;
   onPress: () => void;
+  onReorder: () => void;
   hasComplaint?: boolean;
 }) {
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+
   const meta = getStatusMeta(order.status);
   const pendingConfirmation =
     order.status === 'mechanic_assigned' && Boolean(order.mechanic_id);
+  const isCalloutOnly = order.quote_status === 'callout_only';
+  const canReorder = order.status === 'paid';
   const vehicle = formatVehicleLabel(
     order.vehicle_type,
     order.vehicle_brand,
     order.vehicle_model,
   );
+  const displayPrice = order.price_amount ?? order.callout_fee_amount;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Pesanan ${meta.label}`}
+      accessibilityLabel={`Pesanan ${meta.label}: ${order.issue_description}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={[styles.rail, { backgroundColor: meta.color }]} />
+      <CustomIcon
+        name={tierIconForOrder(order)}
+        size={28}
+        badge="squircle"
+        badgeSize={42}
+        badgeTone="subtle"
+      />
 
-      <View style={styles.cardBody}>
-        <View style={styles.cardTop}>
-          <View style={[styles.chip, { backgroundColor: meta.background }]}>
-            <Ionicons name={meta.icon} size={12} color={meta.color} />
-            <Text style={[styles.statusText, { color: meta.color }]}>{meta.shortLabel}</Text>
-          </View>
-          <Text style={[styles.time, Tabular]}>{formatTime(order.created_at)}</Text>
-        </View>
-
-        {hasComplaint ? (
-          <View style={styles.badgeRow}>
-            <ComplaintBadge />
-          </View>
-        ) : null}
-
-        <Text style={styles.issue} numberOfLines={2}>
+      <View style={styles.rowCenter}>
+        <AppText variant="bodyStrong" numberOfLines={2}>
           {order.issue_description}
-        </Text>
+        </AppText>
 
-        <View style={styles.metaRow}>
-          <Ionicons name="car-outline" size={13} color={Brand.textMuted} />
-          <Text style={styles.metaText} numberOfLines={1}>
-            {vehicle || 'Kendaraan tidak dicantumkan'}
-          </Text>
-        </View>
+        <AppText variant="caption" tone="secondary" numberOfLines={1} style={theme.tabularNums}>
+          {vehicle || 'Kendaraan'} · {formatTime(order.created_at)}
+        </AppText>
 
-        <View style={styles.cardBottom}>
-          {order.price_amount != null ? (
-            <View>
-              <Text style={styles.priceLabel}>BIAYA</Text>
-              <Money value={order.price_amount} size="sm" color={Brand.text} />
-            </View>
-          ) : (
-            <Text style={styles.priceMuted}>Belum ada tagihan</Text>
-          )}
-          <Ionicons name="arrow-forward" size={15} color={Brand.textMuted} />
-        </View>
-
-        {pendingConfirmation ? (
-          <View style={styles.pendingRow}>
-            <Ionicons name="person-add-outline" size={13} color={Brand.amber} />
-            <Text style={styles.pendingText} numberOfLines={1}>
-              {order.mechanic_name ?? 'Montir'} menunggu konfirmasimu
-            </Text>
-            <Text style={styles.pendingAction}>Konfirmasi</Text>
+        {hasComplaint || isCalloutOnly || pendingConfirmation ? (
+          <View style={styles.metaBadges}>
+            {pendingConfirmation ? (
+              <Badge
+                label="Perlu konfirmasi"
+                tone="warning"
+                icon="time-outline"
+                size="sm"
+              />
+            ) : null}
+            {hasComplaint ? <ComplaintBadge /> : null}
+            {isCalloutOnly ? (
+              <Badge label="Biaya panggil" tone="neutral" size="sm" />
+            ) : null}
           </View>
         ) : null}
+
+        {canReorder ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Panggil lagi dengan kendaraan dan armada yang sama"
+            onPress={(event) => {
+              event.stopPropagation();
+              onReorder();
+            }}
+            style={({ pressed }) => [styles.reorderBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="refresh" size={13} color={theme.colors.textBrand} />
+            <AppText variant="caption" tone="brand" style={styles.reorderText}>
+              Panggil Lagi
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.rowRight}>
+        {displayPrice > 0 ? (
+          <Money value={displayPrice} size="sm" color={theme.colors.textPrimary} />
+        ) : null}
+        <Badge label={meta.shortLabel} tone={meta.tone} size="sm" />
       </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Brand.background },
-  content: { paddingHorizontal: ScreenPadding, paddingBottom: Space.xxxl },
-  summary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Brand.border,
-    paddingVertical: Space.md,
-    marginTop: Space.xs,
-    marginBottom: Space.md,
+const createStyles = (theme: AppTheme) => ({
+  screen: {
+    flex: 1,
+    backgroundColor: theme.colors.bgCanvas,
   },
-  summaryItem: { flex: 1, alignItems: 'center' },
-  summaryValue: { ...Type.h2, color: Brand.text },
-  summaryLabel: { ...Type.meta, color: Brand.textMuted, marginTop: 1 },
-  summaryDivider: { width: 1, height: 26, backgroundColor: Brand.divider },
-  segmented: { marginBottom: Space.xs },
-  group: { marginTop: Space.lg },
+  content: {
+    paddingHorizontal: theme.spacing.screenPadding,
+    paddingBottom: theme.spacing.xxxl,
+  },
+  listHeader: {
+    marginTop: theme.spacing.xs,
+    marginBottom: theme.spacing.xs,
+    gap: theme.spacing.sm,
+  },
+  segmented: {
+    marginBottom: theme.spacing.xs,
+  },
+  groupWrap: {
+    marginTop: theme.spacing.md,
+  },
   groupLabel: {
-    ...Type.micro,
-    color: Brand.textMuted,
-    marginBottom: Space.sm,
-    textTransform: 'uppercase',
+    marginBottom: theme.spacing.sm,
+    textTransform: 'uppercase' as const,
   },
-  card: {
-    flexDirection: 'row',
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Brand.border,
-    marginBottom: Space.md,
-    overflow: 'hidden',
+  groupCard: {
+    overflow: 'hidden' as const,
   },
-  rail: { width: 3 },
-  badgeRow: { marginTop: Space.sm },
-  cardBody: { flex: 1, padding: Space.lg },
-  pressed: { opacity: 0.78 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
+  row: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    minHeight: theme.touchTarget.min,
   },
-  statusText: { ...Type.micro, fontSize: 9.5, letterSpacing: 0.2 },
-  time: { ...Type.meta, color: Brand.textMuted },
-  issue: { ...Type.bodyStrong, color: Brand.text, marginTop: Space.md, lineHeight: 20 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: Space.sm },
-  metaText: { flex: 1, ...Type.meta, color: Brand.textSecondary },
-  cardBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: Space.md,
-    paddingTop: Space.md,
-    borderTopWidth: 1,
-    borderTopColor: Brand.divider,
+  rowCenter: {
+    flex: 1,
+    gap: theme.spacing.xxs,
   },
-  priceLabel: { ...Type.micro, color: Brand.textMuted, marginBottom: 1 },
-  priceMuted: { ...Type.meta, color: Brand.textMuted },
-  pendingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  rowRight: {
+    alignItems: 'flex-end' as const,
+    gap: theme.spacing.xs,
+  },
+  metaBadges: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: theme.spacing.xs,
+    marginTop: 2,
+  },
+  reorderBtn: {
+    alignSelf: 'flex-start' as const,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 5,
-    backgroundColor: Brand.amberSoft,
-    borderRadius: Radius.xs,
-    paddingHorizontal: Space.sm,
-    paddingVertical: 7,
-    marginTop: Space.sm,
+    marginTop: theme.spacing.xs,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 5,
   },
-  pendingText: { flex: 1, fontSize: 11, fontWeight: '600', color: Brand.text },
-  pendingAction: { fontSize: 11, fontWeight: '800', color: Brand.amber },
+  reorderText: {
+    fontFamily: theme.fontFamily.semibold,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
 });

@@ -4,164 +4,217 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
-  Text,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@/components/ui/icon';
-import { Brand, CardShadow, Gradient, Radius, ScreenPadding, Space, Type } from '@/constants/brand';
+import { StickyFooter } from '@/components/ui/sticky-footer';
+import { AppText } from '@/components/ui/text';
+import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 interface AuthScreenProps {
   title: string;
   subtitle?: string;
-  /** Tampilkan tombol kembali di atas hero (mis. layar daftar). */
+  /** Label langkah ringkas di atas judul (mis. "Langkah 1 dari 2"). */
+  eyebrow?: string;
+  /** Progres 0..1 untuk progress bar tipis Sky Blue di bagian atas (untuk wizard). */
+  progress?: number;
   showBack?: boolean;
+  /** Override aksi kembali (mis. balik dari Step 2 ke Step 1). */
+  onBack?: () => void;
+  /** Fallback bila tidak ada riwayat navigasi (default `/(auth)/welcome`). */
+  backFallback?: Href;
+  /** Elemen kanan sejajar tombol kembali (mis. pill peran). */
+  topRight?: ReactNode;
+  /** CTA tetap di thumb-zone bawah (sadar keyboard & safe-area). */
+  footer?: ReactNode;
+  footerSummary?: ReactNode;
   children: ReactNode;
 }
 
 /**
- * Kerangka layar auth yang konsisten dengan section client:
- * hero ink + kartu putih yang sedikit menumpuk ke atas.
+ * Kerangka layar auth 100% native mobile (full-bleed datar, tanpa kartu form web).
+ * Mengikuti prinsip 8pt grid, judul besar bersih, dan CTA pill di thumb zone.
  */
-export function AuthScreen({ title, subtitle, showBack = false, children }: AuthScreenProps) {
+export function AuthScreen({
+  title,
+  subtitle,
+  eyebrow,
+  progress,
+  showBack = true,
+  onBack,
+  backFallback = '/(auth)/welcome',
+  topRight,
+  footer,
+  footerSummary,
+  children,
+}: AuthScreenProps) {
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(auth)/login');
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace(backFallback);
   };
+
+  const clampedProgress =
+    typeof progress === 'number' ? Math.max(0, Math.min(1, progress)) : null;
 
   return (
     <View style={styles.screen}>
-      <StatusBar style="light" />
+      <View style={[styles.topBar, { paddingTop: insets.top + theme.spacing.sm }]}>
+        {showBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
+            hitSlop={6}
+            onPress={handleBack}
+            style={({ pressed }) => [styles.backBtn, pressed && styles.backPressed]}
+          >
+            <Ionicons name="arrow-back" size={22} color={theme.colors.textPrimary} />
+          </Pressable>
+        ) : (
+          <View style={styles.backPlaceholder} />
+        )}
+
+        {topRight ? <View style={styles.topRight}>{topRight}</View> : null}
+      </View>
+
+      {clampedProgress !== null ? (
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{
+            min: 0,
+            max: 100,
+            now: Math.round(clampedProgress * 100),
+          }}
+          style={styles.progressTrack}
+        >
+          <View style={[styles.progressFill, { width: `${Math.round(clampedProgress * 100)}%` }]} />
+        </View>
+      ) : null}
+
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + Space.xxl }]}
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: footer ? theme.spacing.xxl : insets.bottom + theme.spacing.xxl },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <LinearGradient
-            colors={Gradient.header}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.hero, { paddingTop: insets.top + Space.md }]}
-          >
-            {showBack ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Kembali"
-                hitSlop={8}
-                onPress={goBack}
-                style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-              >
-                <Ionicons name="arrow-back" size={19} color={Brand.white} />
-              </Pressable>
+          <View style={styles.heading}>
+            {eyebrow ? (
+              <AppText variant="overline" tone="brand">
+                {eyebrow}
+              </AppText>
             ) : null}
-
-            <View style={styles.brandRow}>
-              <View style={styles.logo}>
-                <Ionicons name="construct" size={22} color={Brand.ink} />
-              </View>
-              <View>
-                <Text style={styles.brandName}>MontirGo</Text>
-                <Text style={styles.brandTag}>Montir terdekat, siap bantu</Text>
-              </View>
-            </View>
-
-            <Text style={styles.headline}>
-              Kendaraan bermasalah?{'\n'}Montir datang ke lokasimu.
-            </Text>
-            <View style={styles.taglineRow}>
-              <View style={styles.taglineBar} />
-              <Text style={styles.tagline}>
-                Masuk atau daftar untuk memesan bantuan montir dan melacak pesananmu.
-              </Text>
-            </View>
-          </LinearGradient>
-
-          <View style={styles.card}>
-            <Text style={styles.title}>{title}</Text>
-            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-            <View style={styles.form}>{children}</View>
+            <AppText variant="h1" tone="primary" style={styles.title}>
+              {title}
+            </AppText>
+            {subtitle ? (
+              <AppText variant="body" tone="secondary" style={styles.subtitle}>
+                {subtitle}
+              </AppText>
+            ) : null}
           </View>
+
+          <View style={styles.body}>{children}</View>
         </ScrollView>
+
+        {footer ? (
+          <StickyFooter summary={footerSummary} elevated={false} style={styles.stickyFooter}>
+            {footer}
+          </StickyFooter>
+        ) : null}
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Brand.background },
-  flex: { flex: 1 },
-  scroll: { flexGrow: 1 },
-  hero: {
-    paddingHorizontal: ScreenPadding,
-    paddingBottom: 78,
-    overflow: 'hidden',
-  },
-  back: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.sm,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Space.md,
-  },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
-    backgroundColor: Brand.volt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandName: { color: Brand.white, fontSize: 17, fontWeight: '700', letterSpacing: -0.2 },
-  brandTag: { color: Brand.inkMuted, fontSize: 11.5, marginTop: 1 },
-  headline: {
-    ...Type.h1,
-    color: Brand.white,
-    marginTop: Space.xl,
-  },
-  taglineRow: {
-    flexDirection: 'row',
-    gap: Space.md,
-    marginTop: Space.sm,
-    maxWidth: 300,
-  },
-  taglineBar: {
-    width: 2,
-    borderRadius: 1,
-    backgroundColor: Brand.volt,
-    marginVertical: 2,
-  },
-  tagline: {
+const createStyles = (theme: AppTheme) => ({
+  screen: {
     flex: 1,
-    color: Brand.inkText,
-    fontSize: 12.5,
-    lineHeight: 19,
+    backgroundColor: theme.isDark ? theme.colors.bgCanvas : theme.colors.bgSurface,
   },
-  card: {
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.xl,
-    padding: Space.xl,
-    marginHorizontal: ScreenPadding,
-    marginTop: -56,
-    ...CardShadow,
+  flex: {
+    flex: 1,
   },
-  title: { ...Type.h1, fontSize: 20, color: Brand.text },
-  subtitle: { ...Type.meta, color: Brand.textSecondary, marginTop: 4, lineHeight: 18 },
-  form: { marginTop: Space.lg },
-  pressed: { opacity: 0.7 },
+  topBar: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: theme.spacing.xxl,
+    paddingBottom: theme.spacing.sm,
+    minHeight: 56,
+  },
+  backBtn: {
+    width: theme.touchTarget.min,
+    height: theme.touchTarget.min,
+    marginLeft: -theme.spacing.sm,
+    borderRadius: theme.radii.pill,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  backPressed: {
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+  },
+  backPlaceholder: {
+    width: theme.touchTarget.min,
+    height: theme.touchTarget.min,
+  },
+  topRight: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+  },
+  progressTrack: {
+    height: 4,
+    marginHorizontal: theme.spacing.xxl,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.bgSurfaceSubtle,
+    overflow: 'hidden' as const,
+    marginBottom: theme.spacing.xs,
+  },
+  progressFill: {
+    height: '100%' as const,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.actionPrimaryBg,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: theme.spacing.xxl,
+    paddingTop: theme.spacing.lg,
+  },
+  heading: {
+    gap: theme.spacing.xs,
+    marginBottom: theme.spacing.xxl,
+  },
+  title: {
+    fontSize: 26,
+    lineHeight: 32,
+  },
+  subtitle: {
+    marginTop: theme.spacing.xxs,
+  },
+  body: {
+    gap: theme.spacing.lg,
+  },
+  stickyFooter: {
+    backgroundColor: theme.isDark ? theme.colors.bgCanvas : theme.colors.bgSurface,
+    paddingHorizontal: theme.spacing.xxl,
+  },
 });

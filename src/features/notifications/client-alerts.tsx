@@ -5,6 +5,10 @@ import { createRealtimeChannel } from '@/lib/realtime';
 import { readSession } from '@/lib/auth-session';
 import { useForegroundEpoch } from '@/hooks/use-foreground';
 import { supabase } from '@/lib/supabase';
+import {
+  categoryForClientNotificationType,
+  isUrgentClientNotificationType,
+} from './live-order-notification';
 import { prepareNotifications, presentLocalAlert } from './local';
 import { registerPushToken } from './push';
 
@@ -34,12 +38,24 @@ export function ClientAlertsProvider({ children }: { children: ReactNode }) {
 
     const openFromResponse = (response: Notifications.NotificationResponse | null) => {
       const data = response?.notification.request.content.data as
-        | { requestId?: unknown; audience?: unknown }
+        | {
+            requestId?: unknown;
+            audience?: unknown;
+            relatedEntityType?: unknown;
+            relatedEntityId?: unknown;
+          }
         | undefined;
-      if (!data || data.audience !== 'client' || typeof data.requestId !== 'string') return;
+      if (!data || data.audience === 'mechanic') return;
+      const requestId =
+        typeof data.requestId === 'string'
+          ? data.requestId
+          : data.relatedEntityType === 'service_request' && typeof data.relatedEntityId === 'string'
+            ? data.relatedEntityId
+            : null;
+      if (!requestId) return;
       router.push({
         pathname: '/(client)/orders/[id]',
-        params: { id: data.requestId },
+        params: { id: requestId },
       });
       // Hindari navigasi ulang bila respons yang sama dibaca lagi.
       Notifications.clearLastNotificationResponse();
@@ -78,15 +94,19 @@ export function ClientAlertsProvider({ children }: { children: ReactNode }) {
           (payload) => {
             if (!active) return;
             const row = payload.new as RawNotificationRow;
+            const requestId =
+              row.related_entity_type === 'service_request'
+                ? (row.related_entity_id ?? null)
+                : null;
             void presentLocalAlert({
               title: row.title ?? 'Notifikasi baru',
               body: row.body ?? null,
               audience: 'client',
               type: row.type ?? null,
-              requestId:
-                row.related_entity_type === 'service_request'
-                  ? (row.related_entity_id ?? null)
-                  : null,
+              requestId,
+              urgent: isUrgentClientNotificationType(row.type),
+              categoryIdentifier: categoryForClientNotificationType(row.type),
+              threadIdentifier: requestId ? `order-${requestId}` : undefined,
             });
           },
         )

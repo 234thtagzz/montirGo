@@ -1,221 +1,186 @@
 import { useState } from 'react';
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
+import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { Ionicons } from '@/components/ui/icon';
-import { Brand, Radius, ScreenPadding, Space, Type } from '@/constants/brand';
+import { AppText } from '@/components/ui/text';
+import { useToast } from '@/components/ui/toast';
 import { AuthField } from '@/features/auth/components/auth-field';
+import { AuthScreen } from '@/features/auth/components/auth-screen';
 import {
   getAuthErrorMessage,
   setMyIdentityNumber,
   useAuth,
 } from '@/features/auth/service';
+import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 interface IdentityRequiredScreenProps {
-  /** Dipanggil setelah nomor identitas tersimpan (memuat ulang sesi/user). */
   onSaved: () => void | Promise<void>;
 }
 
 /**
- * Gerbang wajib setelah login: akun lama yang belum punya nomor identitas
- * (KTP) harus melengkapinya sebelum bisa memakai aplikasi. Nomor hanya bisa
- * diisi sekali — setelah tersimpan UI ini tidak muncul lagi.
+ * Gerbang wajib verifikasi KTP 16 digit (full-bleed native mobile, tanpa Alert.alert).
  */
 export function IdentityRequiredScreen({ onSaved }: IdentityRequiredScreenProps) {
-  const insets = useSafeAreaInsets();
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const { showToast } = useToast();
   const router = useRouter();
   const { logout } = useAuth();
+
   const [identityNumber, setIdentityNumber] = useState('');
+  const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [logoutVisible, setLogoutVisible] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const identityError = !/^\d{16}$/.test(identityNumber)
+    ? 'Nomor identitas (KTP) wajib diisi 16 digit angka.'
+    : null;
+  const ktpCount = identityNumber.length;
+  const ktpComplete = ktpCount === 16;
+
   const handleSave = async () => {
-    if (!/^\d{16}$/.test(identityNumber)) {
-      Alert.alert('Gagal', 'Nomor identitas (KTP) wajib diisi 16 digit angka.');
-      return;
-    }
+    setSubmitted(true);
+    if (identityError) return;
     setSaving(true);
     try {
       await setMyIdentityNumber(identityNumber);
       await onSaved();
     } catch (error) {
-      Alert.alert(
-        'Gagal menyimpan',
-        getAuthErrorMessage(error, 'Nomor identitas gagal disimpan. Coba lagi.'),
-      );
+      showToast({
+        tone: 'danger',
+        title: 'Gagal menyimpan',
+        message: getAuthErrorMessage(error, 'Nomor identitas gagal disimpan. Coba lagi.'),
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleLogout = () => {
-    Alert.alert(
-      'Keluar dari akun?',
-      'Nomor identitas wajib dilengkapi sebelum kamu bisa memakai MontirGo.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Keluar',
-          style: 'destructive',
-          onPress: async () => {
-            setLoggingOut(true);
-            try {
-              await logout();
-              router.replace('/(auth)/login');
-            } catch {
-              setLoggingOut(false);
-            }
-          },
-        },
-      ],
-    );
+  const confirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      setLogoutVisible(false);
+      router.replace('/(auth)/welcome');
+    } catch {
+      setLoggingOut(false);
+      showToast({
+        tone: 'danger',
+        title: 'Gagal keluar',
+        message: 'Tidak dapat keluar sekarang. Coba lagi.',
+      });
+    }
   };
 
   return (
-    <View style={styles.screen}>
-      <StatusBar style="light" />
-      <View style={[styles.hero, { paddingTop: insets.top + Space.xxl }]}>
-        <View style={styles.iconWrap}>
-          <Ionicons name="shield-checkmark-outline" size={26} color={Brand.volt} />
-        </View>
-        <Text style={styles.eyebrow}>VERIFIKASI IDENTITAS</Text>
-        <Text style={styles.title}>Lengkapi Nomor Identitas (KTP)</Text>
-        <Text style={styles.subtitle}>
-          Demi keamanan akun, nomor identitas wajib diisi sebelum kamu melanjutkan.
-        </Text>
-      </View>
-
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.card}>
-            <AuthField
-              label="Nomor identitas (KTP)"
-              icon="card-outline"
-              placeholder="16 digit sesuai KTP"
-              value={identityNumber}
-              onChangeText={(text) => setIdentityNumber(text.replace(/\D/g, '').slice(0, 16))}
-              autoComplete="off"
-              keyboardType="number-pad"
-              maxLength={16}
-              returnKeyType="done"
-              onSubmitEditing={handleSave}
-            />
-
-            <View style={styles.note}>
-              <Ionicons name="lock-closed" size={14} color={Brand.amber} />
-              <Text style={styles.noteText}>
-                Nomor identitas hanya bisa diisi satu kali dan bersifat permanen. Pastikan 16
-                digit sudah benar sesuai KTP.
-              </Text>
-            </View>
-
+    <>
+      <AuthScreen
+        showBack={false}
+        eyebrow="VERIFIKASI IDENTITAS"
+        title="Lengkapi Nomor KTP"
+        subtitle="Demi keamanan akun dan transaksi, nomor identitas 16 digit wajib diisi sekali sebelum melanjutkan."
+        footer={
+          <>
             <Button
               label="Simpan & Lanjutkan"
-              icon="checkmark-circle-outline"
+              trailingIcon="checkmark"
+              shape="pill"
+              size="cta"
+              fullWidth
               loading={saving}
-              onPress={handleSave}
-              style={styles.submit}
+              onPress={() => void handleSave()}
             />
-          </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Keluar dari akun"
+              disabled={loggingOut}
+              onPress={() => setLogoutVisible(true)}
+              style={({ pressed }) => [styles.logoutBtn, (pressed || loggingOut) && styles.pressed]}
+            >
+              <AppText variant="label" tone="secondary">
+                {loggingOut ? 'Keluar…' : 'Keluar dari akun'}
+              </AppText>
+            </Pressable>
+          </>
+        }
+      >
+        <View style={styles.badgeWrap}>
+          <Ionicons name="shield-checkmark-outline" size={28} color={theme.colors.textBrand} />
+        </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Keluar dari akun"
-            disabled={loggingOut}
-            onPress={handleLogout}
-            style={({ pressed }) => [(pressed || loggingOut) && styles.pressed]}
-          >
-            <Text style={styles.logoutText}>
-              {loggingOut ? 'Keluar…' : 'Keluar dari akun'}
-            </Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+        <AuthField
+          label="Nomor Identitas (KTP)"
+          labelRight={
+            <AppText variant="caption" tone={ktpComplete ? 'success' : 'muted'} tabular>
+              {ktpCount}/16
+            </AppText>
+          }
+          icon="card-outline"
+          required
+          placeholder="16 digit sesuai KTP"
+          value={identityNumber}
+          onChangeText={(text) => setIdentityNumber(text.replace(/\D/g, '').slice(0, 16))}
+          autoComplete="off"
+          keyboardType="number-pad"
+          maxLength={16}
+          returnKeyType="done"
+          error={identityError}
+          showError={submitted}
+          onSubmitEditing={() => void handleSave()}
+        />
+
+        <View style={styles.note}>
+          <Ionicons name="lock-closed" size={16} color={theme.colors.statusWarningFg} />
+          <AppText variant="caption" tone="warning" style={styles.flexCopy}>
+            Nomor identitas hanya bisa diisi satu kali dan bersifat permanen. Pastikan 16 digit sudah benar sesuai KTP.
+          </AppText>
+        </View>
+      </AuthScreen>
+
+      <ConfirmSheet
+        visible={logoutVisible}
+        destructive
+        loading={loggingOut}
+        icon="log-out-outline"
+        title="Keluar dari akun?"
+        message="Nomor identitas wajib dilengkapi sebelum kamu dapat memakai MontirGo."
+        confirmLabel="Keluar"
+        onConfirm={() => void confirmLogout()}
+        onCancel={() => (loggingOut ? undefined : setLogoutVisible(false))}
+      />
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Brand.background },
-  flex: { flex: 1 },
-  hero: {
-    backgroundColor: Brand.ink,
-    paddingHorizontal: ScreenPadding,
-    paddingBottom: Space.xxl,
-    borderBottomLeftRadius: Radius.xxl,
-    borderBottomRightRadius: Radius.xxl,
-  },
-  iconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: Radius.lg,
-    backgroundColor: Brand.inkSoft,
+const createStyles = (theme: AppTheme) => ({
+  badgeWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radii.lg,
+    borderCurve: theme.components.card.borderCurve,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
     borderWidth: 1,
-    borderColor: Brand.inkBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Space.lg,
-  },
-  eyebrow: { ...Type.micro, color: Brand.volt },
-  title: { ...Type.h1, color: Brand.white, marginTop: Space.sm },
-  subtitle: {
-    ...Type.body,
-    color: Brand.inkMuted,
-    marginTop: Space.sm,
-    lineHeight: 20,
-  },
-  body: {
-    flexGrow: 1,
-    paddingHorizontal: ScreenPadding,
-    paddingTop: Space.xxl,
-    paddingBottom: Space.xxxl,
-  },
-  card: {
-    backgroundColor: Brand.surface,
-    borderRadius: Radius.lg,
-    padding: Space.lg,
-    borderWidth: 1,
-    borderColor: Brand.divider,
+    borderColor: theme.colors.brandBorderSubtle,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   note: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Space.sm,
-    backgroundColor: Brand.amberSoft,
-    borderRadius: Radius.sm,
-    padding: Space.md,
-    marginTop: Space.md,
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.statusWarningBg,
+    borderRadius: theme.radii.md,
+    borderCurve: theme.components.card.borderCurve,
+    padding: theme.spacing.md,
   },
-  noteText: {
-    flex: 1,
-    fontSize: 11.5,
-    lineHeight: 17,
-    color: Brand.amber,
+  flexCopy: { flex: 1 },
+  logoutBtn: {
+    minHeight: theme.touchTarget.min,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  submit: { marginTop: Space.xl },
-  logoutText: {
-    ...Type.label,
-    color: Brand.textSecondary,
-    textAlign: 'center',
-    marginTop: Space.xxl,
-  },
-  pressed: { opacity: 0.6 },
+  pressed: { opacity: 0.65 },
 });
