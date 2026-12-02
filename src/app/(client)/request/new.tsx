@@ -17,7 +17,12 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatIDR } from '@/utils/format';
 
 export default function NewServiceRequestScreen() {
-  const params = useLocalSearchParams<{ category?: string; vehicleId?: string }>();
+  const params = useLocalSearchParams<{
+    category?: string;
+    vehicleId?: string;
+    tier?: string;
+    issue?: string;
+  }>();
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
   const { theme } = useAppTheme();

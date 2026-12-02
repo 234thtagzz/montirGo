@@ -59,8 +59,8 @@ Dokumen ini adalah rencana induk (**editable per-phase**) untuk mentransformasi 
 | **Phase 2** | [phase-2-client-home-map.md](./phase-2-client-home-map.md) | Beranda Client Map-First + Grab Bottom Sheet + Services | `Selesai ✅` |
 | **Phase 3** | [phase-3-client-booking-map.md](./phase-3-client-booking-map.md) | Map-First Booking Flow (`request/new`) ala Grab Selection | `Selesai ✅` |
 | **Phase 4** | [phase-4-client-order-tracker-payment.md](./phase-4-client-order-tracker-payment.md) | Live Map Tracker (`requested`–`on_the_way`) + Full-Screen Approval, Payment & Receipt (`arrived`–`paid`) + Live Notification | `Selesai ✅` |
-| **Phase 5** | [phase-5-mechanic-driver-experience.md](./phase-5-mechanic-driver-experience.md) | Pengalaman Montir ala GrabDriver / Uber Driver (Map Home, Incoming Card, Trip, Active Order, Earnings) | `Draft — Siap Direview` |
-| **Phase 6** | [phase-6-secondary-polish.md](./phase-6-secondary-polish.md) | Layar Sekunder (`Pesanan`, `Garasi`, `Profil`, `AI`, `Notifikasi`, `Komplain`) & Final Polish Light/Dark | `Draft — Siap Direview` |
+| **Phase 5** | [phase-5-mechanic-driver-experience.md](./phase-5-mechanic-driver-experience.md) | Pengalaman Montir ala GrabDriver / Uber Driver (Map Home, Incoming Card, Trip, Active Order, Earnings) | `Selesai ✅` |
+| **Phase 6** | [phase-6-secondary-polish.md](./phase-6-secondary-polish.md) | Layar Sekunder (`Pesanan`, `Garasi`, `Profil`, `AI`, `Notifikasi`, `Komplain`) & Final Polish Light/Dark | `Selesai ✅` |
 
 ---
 

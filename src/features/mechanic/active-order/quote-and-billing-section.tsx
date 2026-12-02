@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { Money } from '@/components/ui/money';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented';
@@ -258,6 +259,7 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
 
               <TextField
                 label="Keterangan rincian"
+                variant="filled"
                 value={draftDescription}
                 onChangeText={onChangeDraftDescription}
                 placeholder="Contoh: Ganti oli mesin + jasa pasang"
@@ -265,6 +267,7 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
 
               <TextField
                 label="Nominal (Rp)"
+                variant="filled"
                 value={
                   draftAmountText
                     ? Number(draftAmountText).toLocaleString('id-ID')
@@ -280,7 +283,8 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
               <Button
                 label="Tambah ke Estimasi"
                 icon="add-outline"
-                variant="secondary"
+                variant="outlineBrand"
+                shape="pill"
                 loading={addingItem}
                 disabled={addingItem}
                 onPress={() => onAddItem()}
@@ -386,7 +390,8 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
               <Button
                 label="Tarik & Edit Estimasi"
                 icon="create-outline"
-                variant="secondary"
+                variant="outlineBrand"
+                shape="pill"
                 loading={withdrawingQuote}
                 onPress={onOpenWithdrawQuote}
               />
@@ -412,12 +417,14 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
                 <Surface variant="subtle" padding="md" style={styles.addonCard}>
                   <TextField
                     label="Keterangan tambahan"
+                    variant="filled"
                     value={addonDescription}
                     onChangeText={onChangeAddonDescription}
                     placeholder="Contoh: Kabel busi putus"
                   />
                   <TextField
                     label="Nominal tambahan (Rp)"
+                    variant="filled"
                     value={
                       addonAmountText
                         ? Number(addonAmountText).toLocaleString('id-ID')
@@ -432,7 +439,8 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
                   <Button
                     label="Kirim Biaya Tambahan"
                     icon="send-outline"
-                    variant="secondary"
+                    variant="outlineBrand"
+                    shape="pill"
                     loading={submittingAddon}
                     disabled={submittingAddon}
                     onPress={onSubmitAddon}
@@ -499,6 +507,7 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
               icon="paper-plane-outline"
               variant="primary"
               size="cta"
+              shape="pill"
               loading={submittingQuote}
               disabled={submittingQuote || Boolean(totalError)}
               onPress={onSubmitQuote}
@@ -511,6 +520,7 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
               icon="receipt-outline"
               variant="primary"
               size="cta"
+              shape="pill"
               loading={sendingInvoice}
               disabled={!canSendInvoice}
               onPress={onOpenInvoiceConfirm}
@@ -596,7 +606,8 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
             <Button
               label="Cek Status Pembayaran"
               icon="refresh-outline"
-              variant="secondary"
+              variant="outlineBrand"
+              shape="pill"
               loading={checkingPayment}
               disabled={reopeningInvoice}
               onPress={onManualCheckPayment}
@@ -608,6 +619,7 @@ export function QuoteAndBillingSection(props: QuoteAndBillingSectionProps) {
               label="Revisi Tagihan"
               icon="create-outline"
               variant="ghost"
+              shape="pill"
               loading={reopeningInvoice}
               disabled={confirmingCash}
               onPress={onOpenReopenConfirm}
@@ -665,50 +677,50 @@ function InvoiceItemList({
       {items.map((item, index) => {
         const removing = removingItemId === item.id;
         return (
-          <View
-            key={item.id}
-            style={[styles.itemRow, index > 0 && styles.itemRowBorder]}
-          >
-            <View style={styles.itemCopy}>
-              <View style={styles.itemTitleRow}>
-                <AppText variant="body" style={styles.itemDesc}>
-                  {item.description}
-                </AppText>
+          <View key={item.id}>
+            {index > 0 ? <HairlineDivider /> : null}
+            <View style={styles.itemRow}>
+              <View style={styles.itemCopy}>
+                <View style={styles.itemTitleRow}>
+                  <AppText variant="body" style={styles.itemDesc}>
+                    {item.description}
+                  </AppText>
+                </View>
+                <View style={styles.itemTags}>
+                  <Badge
+                    size="sm"
+                    tone={item.is_locked ? 'info' : 'neutral'}
+                    icon={item.is_locked ? 'lock-closed-outline' : undefined}
+                    label={ITEM_TYPE_LABEL[item.item_type] ?? 'Jasa'}
+                  />
+                  {item.approved_at ? (
+                    <Badge size="sm" tone="success" label="Disetujui" />
+                  ) : null}
+                </View>
               </View>
-              <View style={styles.itemTags}>
-                <Badge
-                  size="sm"
-                  tone={item.is_locked ? 'info' : 'neutral'}
-                  icon={item.is_locked ? 'lock-closed-outline' : undefined}
-                  label={ITEM_TYPE_LABEL[item.item_type] ?? 'Jasa'}
-                />
-                {item.approved_at ? (
-                  <Badge size="sm" tone="success" label="Disetujui" />
-                ) : null}
-              </View>
+              <AppText variant="label" tabular>
+                {formatIDR(item.amount)}
+              </AppText>
+              {editable && !item.is_locked && onRemove ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Hapus ${item.description}`}
+                  disabled={removing}
+                  hitSlop={10}
+                  onPress={() => onRemove(item)}
+                  style={({ pressed }) => [
+                    styles.removeBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={removing ? 'hourglass-outline' : 'trash-outline'}
+                    size={17}
+                    color={theme.colors.statusDangerFg}
+                  />
+                </Pressable>
+              ) : null}
             </View>
-            <AppText variant="label" tabular>
-              {formatIDR(item.amount)}
-            </AppText>
-            {editable && !item.is_locked && onRemove ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Hapus ${item.description}`}
-                disabled={removing}
-                hitSlop={10}
-                onPress={() => onRemove(item)}
-                style={({ pressed }) => [
-                  styles.removeBtn,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons
-                  name={removing ? 'hourglass-outline' : 'trash-outline'}
-                  size={17}
-                  color={theme.colors.statusDangerFg}
-                />
-              </Pressable>
-            ) : null}
           </View>
         );
       })}

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@/components/ui/icon';
+import { Badge } from '@/components/ui/badge';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
-import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { syncMechanicPendingPayments } from '@/features/finance/service';
 import { OrderCard } from '@/features/mechanic/components/order-card';
@@ -47,23 +46,17 @@ export default function MechanicActiveOrdersScreen() {
 
   const listHeader =
     !error && orders.length > 0 ? (
-      <Surface variant="default" padding="md" style={styles.summary}>
-        <View style={styles.summaryIcon}>
-          <Ionicons
-            name="construct-outline"
-            size={18}
-            color={theme.colors.statusInfoFg}
-          />
-        </View>
-        <View style={styles.summaryCopy}>
-          <AppText variant="bodyStrong">
-            {orders.length} order sedang berjalan
-          </AppText>
-          <AppText variant="caption" tone="secondary">
-            Status diperbarui otomatis saat client dan pembayaran berubah.
-          </AppText>
-        </View>
-      </Surface>
+      <View style={styles.strip}>
+        <Badge
+          label={`${orders.length} order aktif`}
+          tone="info"
+          dot
+          size="sm"
+        />
+        <AppText variant="caption" tone="muted" style={styles.stripCopy} numberOfLines={1}>
+          Diperbarui otomatis saat status berubah
+        </AppText>
+      </View>
     ) : undefined;
 
   const emptyContent = error ? (
@@ -146,22 +139,13 @@ const createStyles = (theme: AppTheme) => ({
     padding: theme.spacing.screenPadding,
     paddingBottom: theme.spacing.xxxl,
   },
-  summary: {
+  strip: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: theme.spacing.md,
+    gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
   },
-  summaryIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.statusInfoBg,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  summaryCopy: {
+  stripCopy: {
     flex: 1,
-    gap: 2,
   },
 });

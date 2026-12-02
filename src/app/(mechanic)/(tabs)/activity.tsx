@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { Segmented, type SegmentedOption } from '@/components/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
@@ -15,6 +17,16 @@ import {
 } from '@/features/mechanic/service';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatIDR } from '@/utils/format';
+
+type ActivityFilter = 'all' | 'orders' | 'status';
+
+const ACTIVITY_FILTERS: SegmentedOption<ActivityFilter>[] = [
+  { value: 'all', label: 'Semua' },
+  { value: 'orders', label: 'Order & Bayar' },
+  { value: 'status', label: 'Status' },
+];
+
+const STATUS_TYPES = new Set(['online_status', 'login']);
 
 function dayKey(iso: string): string {
   const d = new Date(iso);
@@ -50,10 +62,12 @@ interface DayGroup {
 }
 
 export default function MechanicActivityScreen() {
+  const router = useRouter();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
   const [items, setItems] = useState<ActivityItem[]>([]);
+  const [filter, setFilter] = useState<ActivityFilter>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -102,8 +116,14 @@ export default function MechanicActivityScreen() {
   );
 
   const groups = useMemo<DayGroup[]>(() => {
+    const visible = items.filter((item) => {
+      if (filter === 'status') return STATUS_TYPES.has(item.activity_type);
+      if (filter === 'orders') return !STATUS_TYPES.has(item.activity_type);
+      return true;
+    });
+
     const map = new Map<string, DayGroup>();
-    for (const item of items) {
+    for (const item of visible) {
       const key = dayKey(item.created_at);
       const existing = map.get(key);
       if (existing) {
@@ -113,34 +133,25 @@ export default function MechanicActivityScreen() {
       }
     }
     return Array.from(map.values());
-  }, [items]);
+  }, [items, filter]);
 
-  const listHeader =
-    !error && items.length > 0 ? (
-      <Surface variant="default" padding="md" style={styles.summary}>
-        <View style={styles.summaryIcon}>
-          <Ionicons
-            name="pulse-outline"
-            size={18}
-            color={theme.colors.statusInfoFg}
-          />
-        </View>
-        <View style={styles.summaryCopy}>
-          <AppText variant="bodyStrong">{items.length} catatan terbaru</AppText>
-          <AppText variant="caption" tone="secondary">
-            Order, estimasi, pembayaran, dan status siaga tercatat otomatis.
-          </AppText>
-        </View>
-      </Surface>
-    ) : undefined;
+  const listHeader = (
+    <View style={styles.listHeader}>
+      <Segmented options={ACTIVITY_FILTERS} value={filter} onChange={setFilter} />
+    </View>
+  );
 
   const emptyContent = error ? (
     <ErrorState onRetry={() => void load()} />
   ) : (
     <EmptyState
       icon="pulse-outline"
-      message="Belum ada aktivitas"
-      hint="Aktivitas seperti menerima order atau mengubah status akan tampil di sini."
+      message={
+        filter === 'all'
+          ? 'Belum ada aktivitas'
+          : 'Tidak ada aktivitas di filter ini'
+      }
+      hint="Aktivitas seperti menerima order, mengirim tagihan, atau mengubah status siaga akan tampil di sini."
     />
   );
 
@@ -174,136 +185,164 @@ export default function MechanicActivityScreen() {
           }
           renderItem={({ item: group }) => (
             <View style={styles.group}>
-              <View style={styles.groupHeader}>
-                <AppText variant="overline" tone="muted">
-                  {group.label}
-                </AppText>
-                <View style={styles.groupLine} />
-              </View>
+              <AppText variant="overline" tone="muted" style={styles.groupLabel}>
+                {group.label}
+              </AppText>
 
-              {group.items.map((item, index) => {
-                const meta = getActivityMeta(item.activity_type);
-                const tonePalette = theme.tones[meta.tone];
-                const last = index === group.items.length - 1;
-                const canExpand =
-                  item.activity_type === 'invoice_sent' &&
-                  Boolean(item.related_entity_id);
-                const expanded = expandedId === item.id;
-                const detailRows = item.related_entity_id
-                  ? invoiceItemsByRequest[item.related_entity_id] ?? []
-                  : [];
+              <Surface variant="default" padding="none" style={styles.groupCard}>
+                {group.items.map((item, index) => {
+                  const meta = getActivityMeta(item.activity_type);
+                  const tonePalette = theme.tones[meta.tone];
+                  const last = index === group.items.length - 1;
+                  const canExpand =
+                    item.activity_type === 'invoice_sent' &&
+                    Boolean(item.related_entity_id);
+                  const canOpenOrder =
+                    item.related_entity_type === 'service_request' &&
+                    Boolean(item.related_entity_id);
+                  const expanded = expandedId === item.id;
+                  const detailRows = item.related_entity_id
+                    ? invoiceItemsByRequest[item.related_entity_id] ?? []
+                    : [];
 
-                return (
-                  <View key={item.id} style={styles.row}>
-                    <View style={styles.rail}>
-                      <View
-                        style={[
-                          styles.iconCircle,
-                          { backgroundColor: tonePalette.bg },
-                        ]}
-                      >
-                        <Ionicons
-                          name={meta.icon}
-                          size={17}
-                          color={tonePalette.fg}
-                        />
-                      </View>
-                      {!last ? <View style={styles.railLine} /> : null}
-                    </View>
-                    <View style={[styles.copy, !last && styles.copySpacing]}>
-                      <View style={styles.titleRow}>
-                        <AppText variant="bodyStrong" style={styles.title}>
-                          {meta.label}
-                        </AppText>
-                        <View style={styles.titleRight}>
-                          <AppText variant="caption" tone="muted" tabular>
-                            {timeLabel(item.created_at)}
-                          </AppText>
-                          {canExpand ? (
-                            <Ionicons
-                              name={expanded ? 'chevron-up' : 'chevron-down'}
-                              size={14}
-                              color={theme.colors.textMuted}
-                            />
+                  return (
+                    <View key={item.id}>
+                      <View style={styles.row}>
+                        <View
+                          style={[
+                            styles.iconCircle,
+                            { backgroundColor: tonePalette.bg },
+                          ]}
+                        >
+                          <Ionicons
+                            name={meta.icon}
+                            size={17}
+                            color={tonePalette.fg}
+                          />
+                        </View>
+
+                        <View style={styles.copy}>
+                          <View style={styles.titleRow}>
+                            <AppText variant="bodyStrong" style={styles.title}>
+                              {meta.label}
+                            </AppText>
+                            <AppText variant="caption" tone="muted" tabular>
+                              {timeLabel(item.created_at)}
+                            </AppText>
+                          </View>
+
+                          {item.description ? (
+                            <AppText variant="caption" tone="secondary">
+                              {item.description}
+                            </AppText>
+                          ) : null}
+
+                          {canExpand || canOpenOrder ? (
+                            <View style={styles.rowActions}>
+                              {canExpand ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel={
+                                    expanded
+                                      ? 'Sembunyikan rincian tagihan'
+                                      : 'Lihat rincian tagihan'
+                                  }
+                                  onPress={() => void toggleInvoiceDetail(item)}
+                                  style={({ pressed }) => [
+                                    styles.inlineBtn,
+                                    pressed && styles.pressed,
+                                  ]}
+                                >
+                                  <AppText variant="label" tone="info">
+                                    {expanded ? 'Tutup rincian' : 'Rincian tagihan'}
+                                  </AppText>
+                                  <Ionicons
+                                    name={expanded ? 'chevron-up' : 'chevron-down'}
+                                    size={14}
+                                    color={theme.colors.statusInfoFg}
+                                  />
+                                </Pressable>
+                              ) : null}
+
+                              {canOpenOrder && item.related_entity_id ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Lihat detail order"
+                                  onPress={() =>
+                                    router.push({
+                                      pathname: '/(mechanic)/active-order/[id]',
+                                      params: { id: item.related_entity_id as string },
+                                    })
+                                  }
+                                  style={({ pressed }) => [
+                                    styles.inlineBtn,
+                                    pressed && styles.pressed,
+                                  ]}
+                                >
+                                  <AppText variant="label" tone="brand">
+                                    Lihat order
+                                  </AppText>
+                                  <Ionicons
+                                    name="arrow-forward"
+                                    size={13}
+                                    color={theme.colors.textBrand}
+                                  />
+                                </Pressable>
+                              ) : null}
+                            </View>
+                          ) : null}
+
+                          {canExpand && expanded ? (
+                            <Surface variant="subtle" padding="md" style={styles.invoiceDetail}>
+                              {detailLoadingId === item.id ? (
+                                <AppText variant="caption" tone="muted">
+                                  Memuat rincian…
+                                </AppText>
+                              ) : detailRows.length === 0 ? (
+                                <AppText variant="caption" tone="muted">
+                                  Rincian tagihan tidak tersedia.
+                                </AppText>
+                              ) : (
+                                <>
+                                  {detailRows.map((row) => (
+                                    <View key={row.id} style={styles.invoiceDetailRow}>
+                                      <AppText
+                                        variant="caption"
+                                        tone="secondary"
+                                        numberOfLines={2}
+                                        style={styles.invoiceDetailLabel}
+                                      >
+                                        {row.description}
+                                      </AppText>
+                                      <AppText variant="label" tabular>
+                                        {formatIDR(row.amount)}
+                                      </AppText>
+                                    </View>
+                                  ))}
+                                  <View style={styles.invoiceDetailTotalRow}>
+                                    <AppText variant="label" tone="secondary">
+                                      Total
+                                    </AppText>
+                                    <AppText variant="label" tabular>
+                                      {formatIDR(
+                                        detailRows.reduce(
+                                          (sum, row) => sum + row.amount,
+                                          0,
+                                        ),
+                                      )}
+                                    </AppText>
+                                  </View>
+                                </>
+                              )}
+                            </Surface>
                           ) : null}
                         </View>
                       </View>
-                      {item.description ? (
-                        <AppText variant="caption" tone="secondary">
-                          {item.description}
-                        </AppText>
-                      ) : null}
-
-                      {canExpand ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            expanded
-                              ? 'Sembunyikan rincian tagihan'
-                              : 'Lihat rincian tagihan'
-                          }
-                          onPress={() => void toggleInvoiceDetail(item)}
-                          style={({ pressed }) => [
-                            styles.detailToggle,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <AppText variant="label" tone="info">
-                            {expanded
-                              ? 'Sembunyikan rincian'
-                              : 'Lihat rincian tagihan'}
-                          </AppText>
-                        </Pressable>
-                      ) : null}
-
-                      {canExpand && expanded ? (
-                        <Surface variant="subtle" padding="md" style={styles.invoiceDetail}>
-                          {detailLoadingId === item.id ? (
-                            <AppText variant="caption" tone="muted">
-                              Memuat rincian…
-                            </AppText>
-                          ) : detailRows.length === 0 ? (
-                            <AppText variant="caption" tone="muted">
-                              Rincian tagihan tidak tersedia.
-                            </AppText>
-                          ) : (
-                            <>
-                              {detailRows.map((row) => (
-                                <View key={row.id} style={styles.invoiceDetailRow}>
-                                  <AppText
-                                    variant="caption"
-                                    tone="secondary"
-                                    numberOfLines={2}
-                                    style={styles.invoiceDetailLabel}
-                                  >
-                                    {row.description}
-                                  </AppText>
-                                  <AppText variant="label" tabular>
-                                    {formatIDR(row.amount)}
-                                  </AppText>
-                                </View>
-                              ))}
-                              <View style={styles.invoiceDetailTotalRow}>
-                                <AppText variant="label" tone="secondary">
-                                  Total
-                                </AppText>
-                                <AppText variant="label" tabular>
-                                  {formatIDR(
-                                    detailRows.reduce(
-                                      (sum, row) => sum + row.amount,
-                                      0,
-                                    ),
-                                  )}
-                                </AppText>
-                              </View>
-                            </>
-                          )}
-                        </Surface>
-                      ) : null}
+                      {!last ? <HairlineDivider insetLeft={64} /> : null}
                     </View>
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </Surface>
             </View>
           )}
         />
@@ -318,68 +357,40 @@ const createStyles = (theme: AppTheme) => ({
     backgroundColor: theme.colors.bgCanvas,
   },
   content: {
-    padding: theme.spacing.screenPadding,
+    paddingHorizontal: theme.spacing.screenPadding,
     paddingBottom: theme.spacing.xxxl,
   },
-  summary: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-  },
-  summaryIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.statusInfoBg,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  summaryCopy: {
-    flex: 1,
-    gap: 2,
+  listHeader: {
+    marginTop: theme.spacing.xs,
+    marginBottom: theme.spacing.xs,
   },
   group: {
-    marginTop: theme.spacing.xl,
+    marginTop: theme.spacing.md,
   },
-  groupHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-    marginBottom: theme.spacing.md,
+  groupLabel: {
+    marginBottom: theme.spacing.sm,
+    textTransform: 'uppercase' as const,
   },
-  groupLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: theme.colors.borderSubtle,
+  groupCard: {
+    overflow: 'hidden' as const,
   },
   row: {
     flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
     gap: theme.spacing.md,
-  },
-  rail: {
-    width: 40,
-    alignItems: 'center' as const,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
   },
   iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  railLine: {
-    flex: 1,
-    width: 2,
-    backgroundColor: theme.colors.borderSubtle,
-    marginTop: theme.spacing.xs,
-  },
   copy: {
     flex: 1,
-    paddingTop: 2,
     gap: theme.spacing.xxs,
-  },
-  copySpacing: {
-    paddingBottom: theme.spacing.lg,
   },
   titleRow: {
     flexDirection: 'row' as const,
@@ -387,42 +398,44 @@ const createStyles = (theme: AppTheme) => ({
     justifyContent: 'space-between' as const,
     gap: theme.spacing.sm,
   },
-  titleRight: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 4,
-  },
   title: {
     flex: 1,
   },
-  detailToggle: {
+  rowActions: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: theme.spacing.md,
     marginTop: theme.spacing.xs,
-    alignSelf: 'flex-start' as const,
+  },
+  inlineBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 4,
+    paddingVertical: 2,
   },
   invoiceDetail: {
-    marginTop: theme.spacing.xs,
+    marginTop: theme.spacing.sm,
     gap: theme.spacing.xs,
   },
   invoiceDetailRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
-    gap: theme.spacing.sm,
+    alignItems: 'center' as const,
+    gap: theme.spacing.md,
   },
   invoiceDetailLabel: {
     flex: 1,
   },
   invoiceDetailTotalRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.xxs,
-    paddingTop: theme.spacing.xs,
+    alignItems: 'center' as const,
     borderTopWidth: 1,
     borderTopColor: theme.colors.borderSubtle,
+    paddingTop: theme.spacing.xs,
+    marginTop: theme.spacing.xxs,
   },
   pressed: {
-    opacity: 0.65,
+    opacity: 0.72,
   },
 });

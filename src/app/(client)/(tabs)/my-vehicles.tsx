@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Ionicons, type IconName } from '@/components/ui/icon';
+import { CustomIcon } from '@/components/ui/custom-icon';
+import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { Surface } from '@/components/ui/surface';
@@ -16,21 +18,58 @@ import {
 } from '@/features/client/service';
 import { VehiclePhoto } from '@/features/vehicles/components/vehicle-photo';
 import { getVehicleTypeMeta } from '@/features/vehicles/constants';
+import {
+  getPrimaryVehicleId,
+  setPrimaryVehicleId,
+  sortVehiclesWithPrimary,
+} from '@/features/vehicles/primary-storage';
+import { useSessionUser } from '@/hooks/use-session-user';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
-const VEHICLE_ICON: Record<ClientVehicle['type'], IconName> = {
-  motor: 'bicycle-outline',
-  mobil: 'car-outline',
-  lainnya: 'cube-outline',
-};
+function VehicleLeadingVisual({ vehicle }: { vehicle: ClientVehicle }) {
+  const { theme } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+
+  if (vehicle.photo_url) {
+    return (
+      <VehiclePhoto
+        value={vehicle.photo_url}
+        height={64}
+        style={styles.vehicleThumb}
+        emptyLabel={null}
+      />
+    );
+  }
+
+  if (vehicle.type === 'motor' || vehicle.type === 'mobil') {
+    return (
+      <CustomIcon
+        name={vehicle.type === 'motor' ? 'tier-motor' : 'tier-mobil'}
+        size={40}
+        badge="squircle"
+        badgeSize={64}
+        badgeTone="brand"
+      />
+    );
+  }
+
+  return (
+    <View style={styles.otherIconTile}>
+      <Ionicons name="cube-outline" size={26} color={theme.colors.textBrand} />
+    </View>
+  );
+}
 
 export default function MyVehiclesScreen() {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const { showToast } = useToast();
+  const { user } = useSessionUser();
+  const userId = user?.id;
   const router = useRouter();
 
   const [vehicles, setVehicles] = useState<ClientVehicle[]>([]);
+  const [primaryId, setPrimaryId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -39,7 +78,18 @@ export default function MyVehiclesScreen() {
 
   const load = useCallback(async () => {
     try {
-      setVehicles(await listMyVehicles());
+      const [rows, storedPrimary] = await Promise.all([
+        listMyVehicles(),
+        userId ? getPrimaryVehicleId(userId) : Promise.resolve(null),
+      ]);
+      const validPrimary =
+        storedPrimary && rows.some((item) => item.id === storedPrimary)
+          ? storedPrimary
+          : rows.length === 1
+            ? rows[0].id
+            : null;
+      setPrimaryId(validPrimary);
+      setVehicles(sortVehiclesWithPrimary(rows, validPrimary));
       setError(false);
     } catch {
       setError(true);
@@ -47,7 +97,7 @@ export default function MyVehiclesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,11 +105,27 @@ export default function MyVehiclesScreen() {
     }, [load]),
   );
 
+  const makePrimary = async (vehicle: ClientVehicle) => {
+    if (!user?.id) return;
+    setPrimaryId(vehicle.id);
+    setVehicles((current) => sortVehiclesWithPrimary(current, vehicle.id));
+    await setPrimaryVehicleId(user.id, vehicle.id);
+    showToast({
+      tone: 'success',
+      title: 'Kendaraan utama diperbarui',
+      message: `${vehicle.brand} ${vehicle.model} dipilih otomatis saat panggil montir.`,
+    });
+  };
+
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     setDeleting(true);
     try {
-      await deleteVehicle(pendingDelete.id);
+      const deletedId = pendingDelete.id;
+      await deleteVehicle(deletedId);
+      if (user?.id && primaryId === deletedId) {
+        await setPrimaryVehicleId(user.id, null);
+      }
       setPendingDelete(null);
       await load();
       showToast({
@@ -78,12 +144,32 @@ export default function MyVehiclesScreen() {
     }
   };
 
+  const headerRight =
+    !loading && vehicles.length > 0 ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Tambah kendaraan"
+        onPress={() => router.push('/(client)/vehicles/new')}
+        style={({ pressed }) => [styles.addPill, pressed && styles.pressed]}
+      >
+        <Ionicons name="add" size={16} color={theme.colors.actionPrimaryFg} />
+        <AppText variant="label" tone="inverse">
+          Tambah
+        </AppText>
+      </Pressable>
+    ) : undefined;
+
   return (
     <View style={styles.screen}>
       <ScreenHeader
         title="Garasi"
-        subtitle="Kendaraan yang tersimpan"
+        subtitle={
+          vehicles.length > 0
+            ? `${vehicles.length} kendaraan tersimpan`
+            : 'Kendaraan yang tersimpan'
+        }
         showBack={false}
+        right={headerRight}
       />
 
       {loading ? (
@@ -105,7 +191,7 @@ export default function MyVehiclesScreen() {
           }
         >
           {error ? (
-            <ErrorState onRetry={load} />
+            <ErrorState onRetry={() => void load()} />
           ) : vehicles.length === 0 ? (
             <EmptyState
               icon="car-outline"
@@ -115,37 +201,18 @@ export default function MyVehiclesScreen() {
               onPressAction={() => router.push('/(client)/vehicles/new')}
             />
           ) : (
-            <>
-              <Surface variant="default" padding="md" style={styles.summary}>
-                <View style={styles.summaryIcon}>
-                  <Ionicons
-                    name="car-sport-outline"
-                    size={18}
-                    color={theme.colors.statusInfoFg}
-                  />
-                </View>
-                <View style={styles.flexCopy}>
-                  <AppText variant="label">
-                    {vehicles.length} kendaraan tersimpan
-                  </AppText>
-                  <AppText variant="caption" tone="secondary">
-                    Pilih kendaraan saat membuat permintaan agar montir lebih siap.
-                  </AppText>
-                </View>
-              </Surface>
-
-              <View style={styles.sectionRow}>
-                <AppText variant="overline" tone="muted">
-                  Daftar kendaraan
-                </AppText>
-                <View style={styles.sectionLine} />
-              </View>
-
+            <View style={styles.list}>
               {vehicles.map((vehicle) => {
                 const meta = getVehicleTypeMeta(vehicle.type);
-                const tonePalette = theme.tones[meta.tone];
+                const isPrimary = vehicle.id === primaryId;
+
                 return (
-                  <Surface key={vehicle.id} variant="default" padding="md" style={styles.card}>
+                  <Surface
+                    key={vehicle.id}
+                    variant={isPrimary ? 'elevated' : 'default'}
+                    padding="none"
+                    style={[styles.card, isPrimary && styles.cardPrimary]}
+                  >
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Ubah ${vehicle.brand} ${vehicle.model}`}
@@ -155,69 +222,108 @@ export default function MyVehiclesScreen() {
                           params: { id: vehicle.id },
                         })
                       }
-                      style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.cardTop, pressed && styles.pressed]}
                     >
-                      {vehicle.photo_url ? (
-                        <VehiclePhoto
-                          value={vehicle.photo_url}
-                          height={60}
-                          style={styles.vehicleThumb}
-                          emptyLabel={null}
-                        />
-                      ) : (
-                        <View style={[styles.iconBox, { backgroundColor: tonePalette.bg }]}>
-                          <Ionicons
-                            name={VEHICLE_ICON[vehicle.type] ?? 'car-outline'}
-                            size={22}
-                            color={tonePalette.fg}
-                          />
-                        </View>
-                      )}
+                      <VehicleLeadingVisual vehicle={vehicle} />
+
                       <View style={styles.copy}>
-                        <AppText variant="title" numberOfLines={1}>
-                          {vehicle.brand} {vehicle.model}
-                        </AppText>
+                        <View style={styles.titleRow}>
+                          <AppText variant="title" numberOfLines={1} style={styles.flexCopy}>
+                            {vehicle.brand} {vehicle.model}
+                          </AppText>
+                          {isPrimary ? (
+                            <Badge label="Utama" tone="info" icon="star" size="sm" />
+                          ) : null}
+                        </View>
+
                         <AppText variant="caption" tone="secondary">
                           {meta.label}
                           {vehicle.year ? ` · ${vehicle.year}` : ''}
                         </AppText>
-                        <View style={styles.plate}>
-                          <AppText variant="caption" tone="secondary" style={styles.plateText}>
+
+                        <View style={styles.platePill}>
+                          <AppText variant="label" style={styles.plateText}>
                             {vehicle.license_plate}
                           </AppText>
                         </View>
                       </View>
-                      <Ionicons
-                        name="create-outline"
-                        size={18}
-                        color={theme.colors.textMuted}
-                      />
                     </Pressable>
 
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Hapus ${vehicle.brand} ${vehicle.model}`}
-                      hitSlop={8}
-                      onPress={() => setPendingDelete(vehicle)}
-                      style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color={theme.colors.statusDangerFg}
-                      />
-                    </Pressable>
+                    <HairlineDivider />
+
+                    <View style={styles.actionsRow}>
+                      {!isPrimary ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Jadikan ${vehicle.brand} ${vehicle.model} kendaraan utama`}
+                          onPress={() => void makePrimary(vehicle)}
+                          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                        >
+                          <Ionicons
+                            name="star-outline"
+                            size={15}
+                            color={theme.colors.textBrand}
+                          />
+                          <AppText variant="label" tone="brand">
+                            Jadikan Utama
+                          </AppText>
+                        </Pressable>
+                      ) : (
+                        <View style={styles.primaryCaption}>
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={15}
+                            color={theme.colors.statusInfoFg}
+                          />
+                          <AppText variant="caption" tone="info">
+                            Dipilih otomatis saat pesan
+                          </AppText>
+                        </View>
+                      )}
+
+                      <View style={styles.actionsRight}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ubah ${vehicle.brand} ${vehicle.model}`}
+                          onPress={() =>
+                            router.push({
+                              pathname: '/(client)/vehicles/new',
+                              params: { id: vehicle.id },
+                            })
+                          }
+                          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                        >
+                          <Ionicons
+                            name="create-outline"
+                            size={16}
+                            color={theme.colors.textSecondary}
+                          />
+                          <AppText variant="label" tone="secondary">
+                            Ubah
+                          </AppText>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Hapus ${vehicle.brand} ${vehicle.model}`}
+                          onPress={() => setPendingDelete(vehicle)}
+                          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={16}
+                            color={theme.colors.statusDangerFg}
+                          />
+                          <AppText variant="label" tone="danger">
+                            Hapus
+                          </AppText>
+                        </Pressable>
+                      </View>
+                    </View>
                   </Surface>
                 );
               })}
-
-              <Button
-                label="Tambah Kendaraan"
-                icon="add"
-                onPress={() => router.push('/(client)/vehicles/new')}
-                style={styles.primary}
-              />
-            </>
+            </View>
           )}
         </ScrollView>
       )}
@@ -246,87 +352,98 @@ const createStyles = (theme: AppTheme) => ({
     flex: 1,
     backgroundColor: theme.colors.bgCanvas,
   },
+  addPill: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xxs,
+    backgroundColor: theme.colors.actionPrimaryBg,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: theme.spacing.md,
+    minHeight: 36,
+  },
   content: {
     padding: theme.spacing.screenPadding,
     paddingBottom: theme.spacing.xxxl,
+  },
+  list: {
     gap: theme.spacing.md,
-  },
-  summary: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-  },
-  summaryIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.statusInfoBg,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  flexCopy: {
-    flex: 1,
-    gap: theme.spacing.xxs,
-  },
-  sectionRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-    marginTop: theme.spacing.sm,
-  },
-  sectionLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: theme.colors.borderSubtle,
   },
   card: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    overflow: 'hidden' as const,
   },
-  cardMain: {
+  cardPrimary: {
+    borderColor: theme.colors.actionOutlineBrandBorder,
+  },
+  cardTop: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.md,
-    flex: 1,
-  },
-  iconBox: {
-    width: 60,
-    height: 60,
-    borderRadius: theme.radii.md,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
+    padding: theme.spacing.md,
   },
   vehicleThumb: {
-    width: 68,
+    width: 64,
+    height: 64,
+    borderRadius: theme.radii.sm,
+  },
+  otherIconTile: {
+    width: 64,
+    height: 64,
     borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   copy: {
     flex: 1,
     gap: theme.spacing.xxs,
   },
-  plate: {
+  titleRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  flexCopy: {
+    flex: 1,
+  },
+  platePill: {
     alignSelf: 'flex-start' as const,
-    paddingHorizontal: theme.spacing.xs,
-    paddingVertical: theme.spacing.xxs,
-    borderRadius: theme.radii.xs,
-    backgroundColor: theme.colors.bgSurfaceSubtle,
     marginTop: theme.spacing.xxs,
+    backgroundColor: theme.colors.bgInverse,
+    borderRadius: theme.radii.xs,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 3,
   },
   plateText: {
-    fontFamily: theme.fontFamily.bold,
-    letterSpacing: 0.4,
+    ...theme.tabularNums,
+    color: theme.colors.textInverse,
+    letterSpacing: 0.8,
   },
-  deleteButton: {
-    width: 48,
-    height: 48,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.statusDangerBg,
+  actionsRow: {
+    flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginLeft: theme.spacing.xs,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    minHeight: theme.touchTarget.min,
   },
-  pressed: { opacity: 0.78 },
-  primary: {
-    marginTop: theme.spacing.sm,
+  primaryCaption: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  actionsRight: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.md,
+  },
+  actionBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xs,
+  },
+  pressed: {
+    opacity: 0.72,
   },
 });

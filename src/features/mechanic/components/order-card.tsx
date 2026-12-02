@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Ionicons, type IconName } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { Money } from '@/components/ui/money';
 import { AppText } from '@/components/ui/text';
 import { getRiskMeta, type AiRiskLevel } from '@/features/service-request/ai';
@@ -96,23 +97,26 @@ export function OrderCard({
       </View>
 
       {price != null || onPress ? (
-        <View style={styles.footer}>
-          {price != null ? (
-            <View style={styles.priceWrap}>
-              <AppText variant="overline" tone="muted">
-                BIAYA
+        <>
+          <HairlineDivider style={styles.footerDivider} />
+          <View style={styles.footer}>
+            {price != null ? (
+              <View style={styles.priceWrap}>
+                <AppText variant="overline" tone="muted">
+                  BIAYA
+                </AppText>
+                <Money value={price} size="md" color={theme.colors.textPrimary} />
+              </View>
+            ) : (
+              <AppText variant="caption" tone="muted">
+                Buka detail order
               </AppText>
-              <Money value={price} size="md" color={theme.colors.textPrimary} />
-            </View>
-          ) : (
-            <AppText variant="caption" tone="muted">
-              Buka detail order
-            </AppText>
-          )}
-          {onPress ? (
-            <Ionicons name="arrow-forward" size={16} color={theme.colors.textMuted} />
-          ) : null}
-        </View>
+            )}
+            {onPress ? (
+              <Ionicons name="arrow-forward" size={16} color={theme.colors.textMuted} />
+            ) : null}
+          </View>
+        </>
       ) : null}
 
       {action ? (
@@ -121,6 +125,7 @@ export function OrderCard({
           icon={action.icon}
           variant={action.variant}
           size="cta"
+          shape="pill"
           loading={action.loading}
           disabled={action.disabled}
           onPress={action.onPress}
@@ -195,14 +200,14 @@ const createStyles = (theme: AppTheme) => ({
   metaText: {
     flex: 1,
   },
+  footerDivider: {
+    marginTop: theme.spacing.md,
+  },
   footer: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
-    marginTop: theme.spacing.md,
     paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
   },
   priceWrap: {
     gap: theme.spacing.xxs,

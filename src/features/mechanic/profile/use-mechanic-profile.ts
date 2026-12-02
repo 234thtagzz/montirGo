@@ -257,11 +257,11 @@ export function useMechanicProfile() {
 
   const fullNameError = !fullName.trim() ? 'Nama lengkap wajib diisi.' : null;
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     setSubmitAttempted(true);
     if (fullNameError) {
       showToast({ tone: 'warning', message: fullNameError });
-      return;
+      return false;
     }
 
     setSaving(true);
@@ -288,12 +288,14 @@ export function useMechanicProfile() {
       ]);
       showToast({ tone: 'success', message: 'Profil montir tersimpan.' });
       await load();
+      return true;
     } catch (err) {
       showToast({
         tone: 'danger',
         title: 'Gagal menyimpan profil',
         message: err instanceof Error ? err.message : 'Coba lagi.',
       });
+      return false;
     } finally {
       setSaving(false);
     }

@@ -1,19 +1,25 @@
-import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { Badge } from '@/components/ui/badge';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
-import { Ionicons, type IconName } from '@/components/ui/icon';
+import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider, ListRow } from '@/components/ui/list-row';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
+import { ThemeSwitcher } from '@/components/ui/theme-switcher';
 import { MAX_WORKSHOP_PHOTOS } from '@/features/mechanic/photo';
 import type { CertificationDraft } from '@/features/mechanic/profile/use-mechanic-profile';
 import type { MechanicReview } from '@/features/mechanic/service';
 import { VEHICLE_SPECIALIZATION_OPTIONS } from '@/features/mechanic/specializations';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatDateTime, formatIdentityNumber } from '@/utils/format';
+
+type ProfileEditorSheet = 'identity' | 'vehicle' | 'workshop' | 'skills' | 'reviews' | null;
 
 interface ProfileFormsSectionProps {
   fullName: string;
@@ -50,7 +56,7 @@ interface ProfileFormsSectionProps {
   onRemoveCertification: (key: string) => void;
   reviews: MechanicReview[];
   saving: boolean;
-  onSave: () => void;
+  onSave: () => Promise<boolean>;
   onOpenLogout: () => void;
 }
 
@@ -94,335 +100,492 @@ export function ProfileFormsSection(props: ProfileFormsSectionProps) {
     onOpenLogout,
   } = props;
 
+  const router = useRouter();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const [activeSheet, setActiveSheet] = useState<ProfileEditorSheet>(null);
+
+  const saveAndClose = async () => {
+    const ok = await onSave();
+    if (ok) setActiveSheet(null);
+  };
+
+  const identitySubtitle = [phone.trim(), experience.trim() ? `${experience.trim()} thn` : '']
+    .filter(Boolean)
+    .join(' · ') || 'Lengkapi nama, WA, bio, & pengalaman';
+
+  const vehicleSubtitle =
+    [vehicleLabel.trim(), vehiclePlate.trim().toUpperCase()].filter(Boolean).join(' · ') ||
+    'Opsional · tampil setelah ditugaskan';
+
+  const workshopSubtitle =
+    [
+      workshop.trim() || 'Nama bengkel belum diisi',
+      `${workshopPhotos.length}/${MAX_WORKSHOP_PHOTOS} foto`,
+    ].join(' · ');
+
+  const skillsSubtitle = `${specializations.length} spesialisasi · ${certifications.length} sertifikasi`;
+
+  const saveFooter = (
+    <Button
+      label="Simpan Perubahan"
+      icon="checkmark-circle-outline"
+      shape="pill"
+      size="cta"
+      loading={saving}
+      onPress={() => void saveAndClose()}
+    />
+  );
 
   return (
     <View style={styles.wrap}>
-      <Section icon="person-outline" title="Identitas montir">
-        <TextField
-          label="Nama lengkap"
-          required
-          value={fullName}
-          onChangeText={onChangeFullName}
-          error={fullNameError}
-          showError={submitAttempted}
+      <AppText variant="overline" tone="muted" style={styles.groupLabel}>
+        PROFIL & BENGKEL
+      </AppText>
+      <Surface variant="default" padding="none" style={styles.groupCard}>
+        <ListRow
+          icon="person-outline"
+          title="Identitas & Kontak"
+          subtitle={identitySubtitle}
+          onPress={() => setActiveSheet('identity')}
+          showDivider
         />
-        <TextField
-          label="Nomor WhatsApp"
-          value={phone}
-          onChangeText={onChangePhone}
-          keyboardType="phone-pad"
-          placeholder="08xx xxxx xxxx"
+        <ListRow
+          icon="car-outline"
+          title="Kendaraan Operasional"
+          subtitle={vehicleSubtitle}
+          onPress={() => setActiveSheet('vehicle')}
+          showDivider
         />
-        <ReadOnlyField
-          label="Nomor identitas (KTP)"
-          value={formatIdentityNumber(identityNumber)}
-          helper="Permanen — nomor identitas tidak dapat diubah."
+        <ListRow
+          icon="business-outline"
+          title="Bengkel & Foto"
+          subtitle={workshopSubtitle}
+          onPress={() => setActiveSheet('workshop')}
+          showDivider
         />
-        <TextField
-          label="Tentang saya"
-          value={bio}
-          onChangeText={onChangeBio}
-          placeholder="Ceritakan pengalaman dan keahlian utamamu"
-          multiline
+        <ListRow
+          icon="construct-outline"
+          title="Keahlian & Sertifikasi"
+          subtitle={skillsSubtitle}
+          onPress={() => setActiveSheet('skills')}
+          showDivider
         />
-        <TextField
-          label="Pengalaman (tahun)"
-          value={experience}
-          onChangeText={onChangeExperience}
-          keyboardType="number-pad"
-          placeholder="5"
-        />
-      </Section>
-
-      <Section icon="car-outline" title="Kendaraan operasional (opsional)">
-        <AppText variant="caption" tone="secondary">
-          Membantu client mengenalimu saat tiba di lokasi. Hanya ditampilkan ke client
-          setelah pengajuanmu ditugaskan pada order tersebut.
-        </AppText>
-        <TextField
-          label="Kendaraan yang dipakai"
-          value={vehicleLabel}
-          onChangeText={onChangeVehicleLabel}
-          placeholder="Contoh: Honda Vario 160 Hitam"
-          maxLength={80}
-        />
-        <TextField
-          label="Nomor polisi"
-          value={vehiclePlate}
-          onChangeText={onChangeVehiclePlate}
-          placeholder="Contoh: B 1234 XYZ"
-          autoCapitalize="characters"
-          maxLength={20}
-        />
-      </Section>
-
-      <Section icon="business-outline" title="Data bengkel">
-        <TextField
-          label="Nama bengkel"
-          value={workshop}
-          onChangeText={onChangeWorkshop}
-          placeholder="Contoh: Bengkel Berkah Jaya"
-        />
-        <TextField
-          label="Alamat bengkel"
-          value={workshopAddress}
-          onChangeText={onChangeWorkshopAddress}
-          placeholder="Jalan, nomor, kelurahan, kota"
-          multiline
-        />
-
-        <View style={styles.photoLabelRow}>
-          <AppText variant="label">Foto bengkel</AppText>
-          <AppText variant="caption" tone="muted" tabular>
-            {workshopPhotos.length}/{MAX_WORKSHOP_PHOTOS}
-          </AppText>
-        </View>
-        <AppText variant="caption" tone="muted">
-          Foto tempat bengkel membantumu lebih mudah dikenali client.
-        </AppText>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.photoRow}
-        >
-          {workshopPhotos.map((path, index) => (
-            <View key={path} style={styles.photoItem}>
-              {workshopPhotoUrls[path] ? (
-                <Image
-                  source={{ uri: workshopPhotoUrls[path] }}
-                  style={styles.photoImage}
-                  contentFit="cover"
-                  transition={150}
-                />
-              ) : (
-                <View style={[styles.photoImage, styles.photoLoading]}>
-                  <Ionicons
-                    name="image-outline"
-                    size={22}
-                    color={theme.colors.textMuted}
-                  />
-                </View>
-              )}
-              {index === 0 ? (
-                <View style={styles.coverBadge}>
-                  <Badge size="sm" tone="info" label="Sampul" />
-                </View>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Hapus foto bengkel ${index + 1}`}
-                hitSlop={8}
-                onPress={() => onRemoveWorkshopPhoto(path)}
-                style={styles.photoRemove}
-              >
-                <Ionicons name="close" size={14} color={theme.colors.textInverse} />
-              </Pressable>
+        <ListRow
+          icon="chatbubbles-outline"
+          iconTone="warning"
+          title="Ulasan Pelanggan"
+          subtitle={
+            reviews.length > 0
+              ? 'Lihat ulasan dan komentar dari client'
+              : 'Belum ada ulasan masuk'
+          }
+          trailing={
+            <View style={styles.reviewTrailing}>
+              <Badge label={String(reviews.length)} tone="neutral" size="sm" />
+              <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
             </View>
-          ))}
-
-          {workshopPhotos.length < MAX_WORKSHOP_PHOTOS ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tambah foto bengkel"
-              disabled={uploadingWorkshop}
-              onPress={onAddWorkshopPhoto}
-              style={({ pressed }) => [
-                styles.photoAdd,
-                (pressed || uploadingWorkshop) && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name={uploadingWorkshop ? 'hourglass-outline' : 'camera-outline'}
-                size={22}
-                color={theme.colors.statusInfoFg}
-              />
-              <AppText variant="caption" tone="info">
-                {uploadingWorkshop ? 'Mengunggah…' : 'Tambah'}
-              </AppText>
-            </Pressable>
-          ) : null}
-        </ScrollView>
-      </Section>
-
-      <Section icon="construct-outline" title="Keahlian">
-        <TextField
-          label="Keahlian"
-          value={skills}
-          onChangeText={onChangeSkills}
-          placeholder="tune-up, ganti oli, kelistrikan"
-          hint="Pisahkan tiap keahlian dengan koma."
+          }
+          onPress={() => setActiveSheet('reviews')}
         />
+      </Surface>
 
-        <AppText variant="label">Spesialisasi kendaraan</AppText>
-        <AppText variant="caption" tone="muted">
-          Pilih semua yang kamu kuasai — boleh lebih dari satu.
-        </AppText>
-        <View style={styles.chips}>
-          {VEHICLE_SPECIALIZATION_OPTIONS.map((option) => {
-            const active = specializations.includes(option.value);
-            return (
-              <Chip
-                key={option.value}
-                label={option.label}
-                icon={active ? 'checkmark-circle' : option.icon}
-                selected={active}
-                tone="info"
-                onPress={() => onToggleSpecialization(option.value)}
-              />
-            );
-          })}
-        </View>
-      </Section>
-
-      <Section icon="ribbon-outline" title="Sertifikasi">
-        {certifications.length === 0 ? (
-          <AppText variant="caption" tone="muted">
-            Belum ada sertifikasi. Tambahkan pelatihan atau sertifikat keahlianmu.
-          </AppText>
-        ) : null}
-        {certifications.map((cert, index) => (
-          <Surface key={cert.key} variant="subtle" padding="md" style={styles.itemCard}>
-            <View style={styles.itemHeader}>
-              <AppText variant="label">Sertifikasi {index + 1}</AppText>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Hapus sertifikasi ${index + 1}`}
-                hitSlop={8}
-                onPress={() => onRemoveCertification(cert.key)}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={18}
-                  color={theme.colors.statusDangerFg}
-                />
-              </Pressable>
-            </View>
-            <TextField
-              label="Nama sertifikat"
-              value={cert.title}
-              onChangeText={(value) =>
-                onUpdateCertification(cert.key, { title: value })
-              }
-              placeholder="Teknisi Motor Bersertifikat"
-            />
-            <View style={styles.twoColumns}>
-              <View style={styles.column}>
-                <TextField
-                  label="Penerbit"
-                  value={cert.issuer}
-                  onChangeText={(value) =>
-                    onUpdateCertification(cert.key, { issuer: value })
-                  }
-                  placeholder="BLK / lembaga"
-                />
-              </View>
-              <View style={styles.column}>
-                <TextField
-                  label="Tahun"
-                  value={cert.year}
-                  onChangeText={(value) =>
-                    onUpdateCertification(cert.key, { year: value })
-                  }
-                  keyboardType="number-pad"
-                  placeholder="2024"
-                />
-              </View>
-            </View>
-          </Surface>
-        ))}
-        <Button
-          label="Tambah Sertifikasi"
-          icon="add-circle-outline"
-          variant="secondary"
-          size="compact"
-          onPress={onAddCertification}
+      <AppText variant="overline" tone="muted" style={styles.groupLabel}>
+        KEUANGAN & BANTUAN
+      </AppText>
+      <Surface variant="default" padding="none" style={styles.groupCard}>
+        <ListRow
+          icon="wallet-outline"
+          iconTone="success"
+          title="Pendapatan & Saldo"
+          subtitle="Saldo tersedia, settlement, & riwayat cair"
+          onPress={() => router.push('/(mechanic)/earnings')}
+          showDivider
         />
-      </Section>
+        <ListRow
+          icon="card-outline"
+          title="Rekening Pencairan"
+          subtitle="Bank atau e-wallet tujuan pencairan"
+          onPress={() => router.push('/(mechanic)/payout-accounts')}
+          showDivider
+        />
+        <ListRow
+          icon="alert-circle-outline"
+          iconTone="warning"
+          title="Keluhan Transaksi"
+          subtitle="Laporkan kendala order ke admin"
+          onPress={() => router.push('/(mechanic)/complaints')}
+          showDivider
+        />
+        <ListRow
+          icon="notifications-outline"
+          title="Notifikasi"
+          subtitle="Request baru & info pembayaran"
+          onPress={() => router.push('/(mechanic)/notifications')}
+        />
+      </Surface>
 
-      <Section icon="chatbubbles-outline" title="Ulasan client">
-        {reviews.length === 0 ? (
-          <AppText variant="caption" tone="muted">
-            Belum ada ulasan. Rating muncul setelah client mengulas pesanan lunas.
-          </AppText>
-        ) : (
-          reviews.map((review, index) => (
-            <View
-              key={review.id}
-              style={[styles.reviewRow, index === 0 && styles.reviewRowFirst]}
-            >
-              <View style={styles.reviewTop}>
-                <AppText variant="label" numberOfLines={1} style={styles.reviewName}>
-                  {review.reviewer_name ?? 'Client MontirGo'}
-                </AppText>
-                <View style={styles.stars}>
-                  {Array.from({ length: 5 }).map((_, starIdx) => (
-                    <Ionicons
-                      key={starIdx}
-                      name={starIdx < review.rating ? 'star' : 'star-outline'}
-                      size={13}
-                      color={theme.colors.statusWarningFg}
-                    />
-                  ))}
-                </View>
-              </View>
-              {review.comment ? (
-                <AppText variant="caption" tone="secondary">
-                  {review.comment}
-                </AppText>
-              ) : null}
-              <AppText variant="caption" tone="muted">
-                {formatDateTime(review.created_at)}
-              </AppText>
-            </View>
-          ))
-        )}
-      </Section>
+      <AppText variant="overline" tone="muted" style={styles.groupLabel}>
+        TAMPILAN
+      </AppText>
+      <Surface variant="default" padding="sm">
+        <ThemeSwitcher />
+      </Surface>
 
       <Button
-        label="Simpan Profil"
-        icon="save-outline"
-        variant="primary"
-        size="cta"
-        loading={saving}
-        onPress={onSave}
-      />
-
-      <Button
-        label="Keluar"
+        label="Keluar dari akun"
         icon="log-out-outline"
         variant="dangerSubtle"
+        shape="pill"
         onPress={onOpenLogout}
+        style={styles.logoutBtn}
       />
-    </View>
-  );
-}
 
-function Section({
-  icon,
-  title,
-  children,
-}: {
-  icon: IconName;
-  title: string;
-  children: ReactNode;
-}) {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
-
-  return (
-    <View style={styles.sectionBlock}>
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionIcon}>
-          <Ionicons name={icon} size={16} color={theme.colors.statusInfoFg} />
+      <BottomSheet
+        visible={activeSheet === 'identity'}
+        onClose={() => setActiveSheet(null)}
+        scrollable
+        title="Identitas & Kontak"
+        subtitle="Nama, WhatsApp, dan pengalaman kerja"
+        footer={saveFooter}
+      >
+        <View style={styles.sheetBody}>
+          <TextField
+            variant="filled"
+            label="Nama lengkap"
+            required
+            value={fullName}
+            onChangeText={onChangeFullName}
+            error={fullNameError}
+            showError={submitAttempted}
+          />
+          <TextField
+            variant="filled"
+            label="Nomor WhatsApp"
+            value={phone}
+            onChangeText={onChangePhone}
+            keyboardType="phone-pad"
+            placeholder="08xx xxxx xxxx"
+          />
+          <ReadOnlyField
+            label="Nomor identitas (KTP)"
+            value={formatIdentityNumber(identityNumber)}
+            helper="Permanen — nomor identitas tidak dapat diubah."
+          />
+          <TextField
+            variant="filled"
+            label="Tentang saya"
+            value={bio}
+            onChangeText={onChangeBio}
+            placeholder="Ceritakan pengalaman dan keahlian utamamu"
+            multiline
+          />
+          <TextField
+            variant="filled"
+            label="Pengalaman (tahun)"
+            value={experience}
+            onChangeText={onChangeExperience}
+            keyboardType="number-pad"
+            placeholder="5"
+          />
         </View>
-        <AppText variant="title">{title}</AppText>
-      </View>
-      <Surface variant="default" padding="lg" style={styles.sectionCard}>
-        {children}
-      </Surface>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={activeSheet === 'vehicle'}
+        onClose={() => setActiveSheet(null)}
+        scrollable
+        title="Kendaraan Operasional"
+        subtitle="Membantu client mengenalimu saat tiba di lokasi"
+        footer={saveFooter}
+      >
+        <View style={styles.sheetBody}>
+          <AppText variant="caption" tone="secondary">
+            Hanya ditampilkan ke client setelah pengajuanmu ditugaskan pada order tersebut.
+          </AppText>
+          <TextField
+            variant="filled"
+            label="Kendaraan yang dipakai"
+            value={vehicleLabel}
+            onChangeText={onChangeVehicleLabel}
+            placeholder="Contoh: Honda Vario 160 Hitam"
+            maxLength={80}
+          />
+          <TextField
+            variant="filled"
+            label="Nomor polisi"
+            value={vehiclePlate}
+            onChangeText={onChangeVehiclePlate}
+            placeholder="Contoh: B 1234 XYZ"
+            autoCapitalize="characters"
+            maxLength={20}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={activeSheet === 'workshop'}
+        onClose={() => setActiveSheet(null)}
+        scrollable
+        title="Bengkel & Foto"
+        subtitle="Nama, alamat, serta foto tempat bengkel"
+        footer={saveFooter}
+      >
+        <View style={styles.sheetBody}>
+          <TextField
+            variant="filled"
+            label="Nama bengkel"
+            value={workshop}
+            onChangeText={onChangeWorkshop}
+            placeholder="Contoh: Bengkel Berkah Jaya"
+          />
+          <TextField
+            variant="filled"
+            label="Alamat bengkel"
+            value={workshopAddress}
+            onChangeText={onChangeWorkshopAddress}
+            placeholder="Jalan, nomor, kelurahan, kota"
+            multiline
+          />
+
+          <View style={styles.photoLabelRow}>
+            <AppText variant="label">Foto bengkel</AppText>
+            <AppText variant="caption" tone="muted" tabular>
+              {workshopPhotos.length}/{MAX_WORKSHOP_PHOTOS}
+            </AppText>
+          </View>
+          <AppText variant="caption" tone="muted">
+            Foto tempat bengkel membantumu lebih mudah dikenali client.
+          </AppText>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.photoRow}
+          >
+            {workshopPhotos.map((path, index) => (
+              <View key={path} style={styles.photoItem}>
+                {workshopPhotoUrls[path] ? (
+                  <Image
+                    source={{ uri: workshopPhotoUrls[path] }}
+                    style={styles.photoImage}
+                    contentFit="cover"
+                    transition={150}
+                  />
+                ) : (
+                  <View style={[styles.photoImage, styles.photoLoading]}>
+                    <Ionicons
+                      name="image-outline"
+                      size={22}
+                      color={theme.colors.textMuted}
+                    />
+                  </View>
+                )}
+                {index === 0 ? (
+                  <View style={styles.coverBadge}>
+                    <Badge size="sm" tone="info" label="Sampul" />
+                  </View>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Hapus foto bengkel ${index + 1}`}
+                  hitSlop={8}
+                  onPress={() => onRemoveWorkshopPhoto(path)}
+                  style={styles.photoRemove}
+                >
+                  <Ionicons name="close" size={14} color={theme.colors.textInverse} />
+                </Pressable>
+              </View>
+            ))}
+
+            {workshopPhotos.length < MAX_WORKSHOP_PHOTOS ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tambah foto bengkel"
+                disabled={uploadingWorkshop}
+                onPress={onAddWorkshopPhoto}
+                style={({ pressed }) => [
+                  styles.photoAdd,
+                  (pressed || uploadingWorkshop) && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={uploadingWorkshop ? 'hourglass-outline' : 'camera-outline'}
+                  size={22}
+                  color={theme.colors.statusInfoFg}
+                />
+                <AppText variant="caption" tone="info">
+                  {uploadingWorkshop ? 'Mengunggah…' : 'Tambah'}
+                </AppText>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={activeSheet === 'skills'}
+        onClose={() => setActiveSheet(null)}
+        scrollable
+        title="Keahlian & Sertifikasi"
+        subtitle="Spesialisasi kendaraan dan pelatihan resmi"
+        footer={saveFooter}
+      >
+        <View style={styles.sheetBody}>
+          <TextField
+            variant="filled"
+            label="Keahlian"
+            value={skills}
+            onChangeText={onChangeSkills}
+            placeholder="tune-up, ganti oli, kelistrikan"
+            hint="Pisahkan tiap keahlian dengan koma."
+          />
+
+          <AppText variant="label">Spesialisasi kendaraan</AppText>
+          <View style={styles.chips}>
+            {VEHICLE_SPECIALIZATION_OPTIONS.map((option) => {
+              const active = specializations.includes(option.value);
+              return (
+                <Chip
+                  key={option.value}
+                  label={option.label}
+                  icon={active ? 'checkmark-circle' : option.icon}
+                  selected={active}
+                  tone="info"
+                  onPress={() => onToggleSpecialization(option.value)}
+                />
+              );
+            })}
+          </View>
+
+          <HairlineDivider />
+
+          <AppText variant="label">Sertifikasi</AppText>
+          {certifications.length === 0 ? (
+            <AppText variant="caption" tone="muted">
+              Belum ada sertifikasi. Tambahkan pelatihan atau sertifikat keahlianmu.
+            </AppText>
+          ) : null}
+          {certifications.map((cert, index) => (
+            <Surface key={cert.key} variant="subtle" padding="md" style={styles.itemCard}>
+              <View style={styles.itemHeader}>
+                <AppText variant="label">Sertifikasi {index + 1}</AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Hapus sertifikasi ${index + 1}`}
+                  hitSlop={8}
+                  onPress={() => onRemoveCertification(cert.key)}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={18}
+                    color={theme.colors.statusDangerFg}
+                  />
+                </Pressable>
+              </View>
+              <TextField
+                variant="filled"
+                label="Nama sertifikat"
+                value={cert.title}
+                onChangeText={(value) =>
+                  onUpdateCertification(cert.key, { title: value })
+                }
+                placeholder="Teknisi Motor Bersertifikat"
+              />
+              <View style={styles.twoColumns}>
+                <View style={styles.column}>
+                  <TextField
+                    variant="filled"
+                    label="Penerbit"
+                    value={cert.issuer}
+                    onChangeText={(value) =>
+                      onUpdateCertification(cert.key, { issuer: value })
+                    }
+                    placeholder="BLK / lembaga"
+                  />
+                </View>
+                <View style={styles.column}>
+                  <TextField
+                    variant="filled"
+                    label="Tahun"
+                    value={cert.year}
+                    onChangeText={(value) =>
+                      onUpdateCertification(cert.key, { year: value })
+                    }
+                    keyboardType="number-pad"
+                    placeholder="2024"
+                  />
+                </View>
+              </View>
+            </Surface>
+          ))}
+          <Button
+            label="Tambah Sertifikasi"
+            icon="add-circle-outline"
+            variant="secondary"
+            size="compact"
+            shape="pill"
+            onPress={onAddCertification}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={activeSheet === 'reviews'}
+        onClose={() => setActiveSheet(null)}
+        scrollable
+        title={`Ulasan Pelanggan (${reviews.length})`}
+        subtitle="Rating dan komentar dari pesanan lunas"
+        footer={
+          <Button
+            label="Tutup"
+            variant="secondary"
+            shape="pill"
+            onPress={() => setActiveSheet(null)}
+          />
+        }
+      >
+        <View style={styles.sheetBody}>
+          {reviews.length === 0 ? (
+            <AppText variant="caption" tone="muted">
+              Belum ada ulasan. Rating muncul setelah client mengulas pesanan lunas.
+            </AppText>
+          ) : (
+            <Surface variant="subtle" padding="none" style={styles.groupCard}>
+              {reviews.map((review, index) => (
+                <View key={review.id}>
+                  <View style={styles.reviewRow}>
+                    <View style={styles.reviewTop}>
+                      <AppText variant="label" numberOfLines={1} style={styles.reviewName}>
+                        {review.reviewer_name ?? 'Client MontirGo'}
+                      </AppText>
+                      <View style={styles.stars}>
+                        {Array.from({ length: 5 }).map((_, starIdx) => (
+                          <Ionicons
+                            key={starIdx}
+                            name={starIdx < review.rating ? 'star' : 'star-outline'}
+                            size={13}
+                            color={theme.colors.statusWarningFg}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                    {review.comment ? (
+                      <AppText variant="caption" tone="secondary">
+                        {review.comment}
+                      </AppText>
+                    ) : null}
+                    <AppText variant="caption" tone="muted">
+                      {formatDateTime(review.created_at)}
+                    </AppText>
+                  </View>
+                  {index < reviews.length - 1 ? <HairlineDivider /> : null}
+                </View>
+              ))}
+            </Surface>
+          )}
+        </View>
+      </BottomSheet>
     </View>
   );
 }
@@ -459,26 +622,24 @@ function ReadOnlyField({
 const createStyles = (theme: AppTheme) => ({
   wrap: {
     paddingHorizontal: theme.spacing.screenPadding,
-    gap: theme.spacing.lg,
-    marginTop: theme.spacing.md,
+    marginTop: theme.spacing.sm,
   },
-  sectionBlock: {
-    gap: theme.spacing.sm,
+  groupLabel: {
+    marginTop: theme.spacing.lg,
+    marginBottom: theme.spacing.xs,
   },
-  sectionHeader: {
+  groupCard: {
+    overflow: 'hidden' as const,
+  },
+  reviewTrailing: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: theme.spacing.sm,
+    gap: theme.spacing.xs,
   },
-  sectionIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.statusInfoBg,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
+  logoutBtn: {
+    marginTop: theme.spacing.xl,
   },
-  sectionCard: {
+  sheetBody: {
     gap: theme.spacing.md,
   },
   field: {
@@ -570,13 +731,7 @@ const createStyles = (theme: AppTheme) => ({
   },
   reviewRow: {
     gap: theme.spacing.xxs,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
-  },
-  reviewRowFirst: {
-    paddingTop: 0,
-    borderTopWidth: 0,
+    padding: theme.spacing.md,
   },
   reviewTop: {
     flexDirection: 'row' as const,

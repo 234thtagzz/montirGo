@@ -3,10 +3,11 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'rea
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/chip';
+import { CustomIcon } from '@/components/ui/custom-icon';
 import { Ionicons } from '@/components/ui/icon';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { LoadingState } from '@/components/ui/state';
+import { StickyFooter } from '@/components/ui/sticky-footer';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
@@ -32,6 +33,36 @@ import {
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 const TYPES = VEHICLE_TYPE_OPTIONS;
+
+function VehicleTypeVisual({ type, size = 36 }: { type: VehicleType; size?: number }) {
+  const { theme } = useAppTheme();
+  if (type === 'motor' || type === 'mobil') {
+    return (
+      <CustomIcon
+        name={type === 'motor' ? 'tier-motor' : 'tier-mobil'}
+        size={size}
+        badge="squircle"
+        badgeSize={Math.round(size * 1.45)}
+        badgeTone="brand"
+      />
+    );
+  }
+  const badgeSize = Math.round(size * 1.45);
+  return (
+    <View
+      style={{
+        width: badgeSize,
+        height: badgeSize,
+        borderRadius: Math.round(badgeSize * 0.28),
+        backgroundColor: theme.colors.brandSurfaceSubtle,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Ionicons name="cube-outline" size={Math.round(size * 0.65)} color={theme.colors.textBrand} />
+    </View>
+  );
+}
 
 export default function VehicleFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -181,7 +212,10 @@ export default function VehicleFormScreen() {
   }
 
   const activeMeta = getVehicleTypeMeta(type);
-  const activeTone = theme.tones[activeMeta.tone];
+  const previewTitle =
+    brand.trim() || model.trim()
+      ? `${brand.trim()} ${model.trim()}`.trim()
+      : 'Nama kendaraanmu';
 
   return (
     <View style={styles.screen}>
@@ -198,47 +232,58 @@ export default function VehicleFormScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Surface variant="default" padding="md" style={styles.preview}>
-            <View style={[styles.previewIcon, { backgroundColor: activeTone.bg }]}>
-              <Ionicons name={activeMeta.icon} size={22} color={activeTone.fg} />
-            </View>
+          <Surface variant="elevated" padding="md" style={styles.preview}>
+            <VehicleTypeVisual type={type} size={34} />
             <View style={styles.previewCopy}>
               <AppText variant="overline" tone="muted">
-                {isEdit ? 'UBAH KENDARAAN' : 'KENDARAAN BARU'}
+                {activeMeta.label.toUpperCase()}
+                {parsedYear ? ` · ${parsedYear}` : ''}
               </AppText>
               <AppText variant="title" numberOfLines={1}>
-                {brand.trim() || model.trim()
-                  ? `${brand.trim()} ${model.trim()}`.trim()
-                  : 'Belum ada nama'}
+                {previewTitle}
               </AppText>
-              <AppText variant="caption" tone="secondary">
-                {plate.trim() ? plate.trim().toUpperCase() : 'Nomor polisi belum diisi'}
-              </AppText>
+              <View style={styles.previewPlate}>
+                <AppText variant="label" style={styles.previewPlateText}>
+                  {plate.trim() ? plate.trim().toUpperCase() : 'B 1234 XYZ'}
+                </AppText>
+              </View>
             </View>
           </Surface>
 
           <View style={styles.block}>
             <AppText variant="label">Jenis kendaraan</AppText>
-            <View style={styles.typeRow}>
+            <View style={styles.typeGrid}>
               {TYPES.map((item) => {
-                const meta = getVehicleTypeMeta(item.key);
+                const selected = item.key === type;
                 return (
-                  <Chip
+                  <Pressable
                     key={item.key}
-                    label={item.label}
-                    icon={meta.icon}
-                    tone={meta.tone}
-                    selected={item.key === type}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Pilih jenis ${item.label}`}
                     onPress={() => setType(item.key)}
-                    style={styles.typeChip}
-                  />
+                    style={({ pressed }) => [
+                      styles.typeCard,
+                      selected && styles.typeCardSelected,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <VehicleTypeVisual type={item.key} size={28} />
+                    <AppText
+                      variant="label"
+                      tone={selected ? 'brand' : 'primary'}
+                      numberOfLines={1}
+                    >
+                      {item.label}
+                    </AppText>
+                  </Pressable>
                 );
               })}
             </View>
           </View>
 
           <View style={styles.block}>
-            <AppText variant="label">Foto kendaraan</AppText>
+            <AppText variant="label">Foto kendaraan (opsional)</AppText>
             <View style={styles.photoCard}>
               {pickedPhoto ? (
                 <Image
@@ -250,7 +295,7 @@ export default function VehicleFormScreen() {
               ) : (
                 <VehiclePhoto
                   value={photoPath}
-                  height={168}
+                  height={156}
                   emptyLabel="Tambahkan foto kendaraan"
                 />
               )}
@@ -287,9 +332,6 @@ export default function VehicleFormScreen() {
                 ) : null}
               </View>
             </View>
-            <AppText variant="caption" tone="muted">
-              Foto tampak depan/samping membantu montir menyiapkan alat sebelum datang.
-            </AppText>
           </View>
 
           <AppText variant="overline" tone="muted">
@@ -297,6 +339,7 @@ export default function VehicleFormScreen() {
           </AppText>
 
           <TextField
+            variant="filled"
             label="Merek"
             required
             value={brand}
@@ -306,49 +349,62 @@ export default function VehicleFormScreen() {
             showError={submitted}
           />
           <TextField
+            variant="filled"
             label="Model"
             required
             value={model}
             onChangeText={setModel}
-            placeholder="Contoh: Vario 125"
+            placeholder="Contoh: Vario 160"
             error={modelError}
             showError={submitted}
           />
+          <View style={styles.twoColumns}>
+            <View style={styles.col}>
+              <TextField
+                variant="filled"
+                label="Tahun"
+                value={year}
+                onChangeText={setYear}
+                placeholder="2023"
+                keyboardType="number-pad"
+                error={yearError}
+                showError={submitted}
+              />
+            </View>
+            <View style={styles.col}>
+              <TextField
+                variant="filled"
+                label="Nomor polisi"
+                required
+                value={plate}
+                onChangeText={setPlate}
+                placeholder="B 1234 XYZ"
+                autoCapitalize="characters"
+                error={plateError}
+                showError={submitted}
+              />
+            </View>
+          </View>
           <TextField
-            label="Tahun"
-            value={year}
-            onChangeText={setYear}
-            placeholder="Contoh: 2020"
-            keyboardType="number-pad"
-            error={yearError}
-            showError={submitted}
-          />
-          <TextField
-            label="Nomor polisi"
-            required
-            value={plate}
-            onChangeText={setPlate}
-            placeholder="Contoh: B 1234 XYZ"
-            autoCapitalize="characters"
-            error={plateError}
-            showError={submitted}
-          />
-          <TextField
-            label="Catatan"
+            variant="filled"
+            label="Catatan (opsional)"
             value={notes}
             onChangeText={setNotes}
-            placeholder="Contoh: warna hitam, ada stiker"
-          />
-
-          <Button
-            label={isEdit ? 'Simpan Perubahan' : 'Simpan Kendaraan'}
-            icon="checkmark-circle-outline"
-            size="cta"
-            loading={saving}
-            onPress={() => void save()}
+            placeholder="Contoh: warna hitam, ada stiker di spakbor"
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <StickyFooter>
+        <Button
+          label={isEdit ? 'Simpan Perubahan' : 'Simpan Kendaraan'}
+          icon="checkmark-circle-outline"
+          shape="pill"
+          size="cta"
+          loading={saving}
+          onPress={() => void save()}
+        />
+      </StickyFooter>
     </View>
   );
 }
@@ -361,7 +417,7 @@ const createStyles = (theme: AppTheme) => ({
   flex: { flex: 1 },
   content: {
     padding: theme.spacing.screenPadding,
-    paddingBottom: theme.spacing.xxxl,
+    paddingBottom: theme.spacing.xl,
     gap: theme.spacing.lg,
   },
   preview: {
@@ -369,25 +425,52 @@ const createStyles = (theme: AppTheme) => ({
     alignItems: 'center' as const,
     gap: theme.spacing.md,
   },
-  previewIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: theme.radii.sm,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
   previewCopy: {
     flex: 1,
     gap: theme.spacing.xxs,
   },
+  previewPlate: {
+    alignSelf: 'flex-start' as const,
+    marginTop: 2,
+    backgroundColor: theme.colors.bgInverse,
+    borderRadius: theme.radii.xs,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 2,
+  },
+  previewPlateText: {
+    ...theme.tabularNums,
+    color: theme.colors.textInverse,
+    letterSpacing: 0.8,
+  },
   block: {
     gap: theme.spacing.sm,
   },
-  typeRow: {
+  typeGrid: {
     flexDirection: 'row' as const,
     gap: theme.spacing.sm,
   },
-  typeChip: {
+  typeCard: {
+    flex: 1,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: theme.spacing.xs,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.xs,
+    borderRadius: theme.radii.md,
+    borderCurve: theme.components.card.borderCurve,
+    backgroundColor: theme.colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: theme.colors.borderSubtle,
+  },
+  typeCardSelected: {
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderColor: theme.colors.actionPrimaryBg,
+  },
+  twoColumns: {
+    flexDirection: 'row' as const,
+    gap: theme.spacing.md,
+  },
+  col: {
     flex: 1,
   },
   photoCard: {
@@ -400,7 +483,7 @@ const createStyles = (theme: AppTheme) => ({
   },
   photoPreview: {
     width: '100%' as const,
-    height: 168,
+    height: 156,
   },
   photoActions: {
     flexDirection: 'row' as const,

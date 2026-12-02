@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider, ListRow } from '@/components/ui/list-row';
 import { Money } from '@/components/ui/money';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -155,7 +156,7 @@ export default function MechanicEarningsScreen() {
                   <View style={styles.heroLabelRow}>
                     <View style={styles.liveDot} />
                     <AppText variant="label" tone="secondary">
-                      Saldo bisa ditarik
+                      Saldo Tersedia
                     </AppText>
                   </View>
                   <Badge
@@ -174,10 +175,23 @@ export default function MechanicEarningsScreen() {
                   style={styles.heroAmount}
                 />
 
+                <HairlineDivider style={styles.heroDivider} />
+
                 <View style={styles.heroMeta}>
                   <View style={styles.heroMetaItem}>
                     <AppText variant="caption" tone="muted">
-                      Menunggu
+                      Saldo Tersedia
+                    </AppText>
+                    <Money
+                      value={available}
+                      size="sm"
+                      color={theme.colors.textPrimary}
+                    />
+                  </View>
+                  <View style={styles.heroMetaDivider} />
+                  <View style={styles.heroMetaItem}>
+                    <AppText variant="caption" tone="muted">
+                      Menunggu Settlement
                     </AppText>
                     <Money
                       value={wallet?.pending_balance ?? 0}
@@ -188,40 +202,36 @@ export default function MechanicEarningsScreen() {
                   <View style={styles.heroMetaDivider} />
                   <View style={styles.heroMetaItem}>
                     <AppText variant="caption" tone="muted">
-                      Ditahan
+                      Tunggakan Komisi
                     </AppText>
                     <Money
-                      value={wallet?.held_balance ?? 0}
+                      value={commissionDebt}
                       size="sm"
-                      color={theme.colors.textPrimary}
-                    />
-                  </View>
-                  <View style={styles.heroMetaDivider} />
-                  <View style={styles.heroMetaItem}>
-                    <AppText variant="caption" tone="muted">
-                      Total pendapatan
-                    </AppText>
-                    <Money
-                      value={wallet?.total_earned ?? 0}
-                      size="sm"
-                      color={theme.colors.textPrimary}
+                      color={
+                        commissionDebt > 0
+                          ? theme.colors.statusWarningFg
+                          : theme.colors.textPrimary
+                      }
                     />
                   </View>
                 </View>
 
                 <View style={styles.heroActions}>
                   <Button
-                    label="Tarik saldo"
+                    label="Tarik Saldo"
                     icon="arrow-up-outline"
                     variant="primary"
+                    shape="pill"
                     onPress={() => router.push('/(mechanic)/withdraw')}
                     style={styles.heroActionBtn}
                   />
                   <Button
-                    label="Rekening"
+                    label="Rekening Bank"
                     icon="card-outline"
-                    variant="secondary"
+                    variant="outlineBrand"
+                    shape="pill"
                     onPress={() => router.push('/(mechanic)/payout-accounts')}
+                    style={styles.heroActionBtn}
                   />
                 </View>
               </Surface>
@@ -328,39 +338,29 @@ export default function MechanicEarningsScreen() {
                     actionLabel="Tarik saldo"
                     onPressAction={() => router.push('/(mechanic)/withdraw')}
                   />
-                  <Surface variant="default" padding="lg" style={styles.historyCard}>
+                  <Surface variant="default" padding="sm" style={styles.historyCard}>
                     {withdrawals.map((item, index) => {
                       const meta = withdrawalStatusMeta(item.status);
+                      const subtitleText = [
+                        item.account_snapshot?.bank_code
+                          ? channelLabel(item.account_snapshot.bank_code)
+                          : null,
+                        formatDateTime(item.created_at),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+
                       return (
-                        <View
+                        <ListRow
                           key={item.id}
-                          style={[
-                            styles.historyRow,
-                            index === 0 && styles.historyRowFirst,
-                          ]}
-                        >
-                          <View style={styles.historyIcon}>
-                            <Ionicons
-                              name="arrow-up-outline"
-                              size={16}
-                              color={theme.colors.textSecondary}
-                            />
-                          </View>
-                          <View style={styles.historyCopy}>
-                            <Money
-                              value={item.amount}
-                              size="sm"
-                              color={theme.colors.textPrimary}
-                            />
-                            <AppText variant="caption" tone="secondary">
-                              {item.account_snapshot?.bank_code
-                                ? `${channelLabel(item.account_snapshot.bank_code)} · `
-                                : ''}
-                              {formatDateTime(item.created_at)}
-                            </AppText>
-                          </View>
-                          <Badge size="sm" tone={meta.tone} label={meta.label} />
-                        </View>
+                          icon="arrow-up-outline"
+                          iconTone="neutral"
+                          title={formatIDR(item.amount)}
+                          subtitle={subtitleText}
+                          trailing={<Badge size="sm" tone={meta.tone} label={meta.label} />}
+                          showChevron={false}
+                          showDivider={index < withdrawals.length - 1}
+                        />
                       );
                     })}
                   </Surface>
@@ -425,14 +425,14 @@ const createStyles = (theme: AppTheme) => ({
   heroAmount: {
     marginTop: theme.spacing.xs,
   },
+  heroDivider: {
+    marginTop: theme.spacing.sm,
+  },
   heroMeta: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.sm,
-    marginTop: theme.spacing.sm,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
+    paddingTop: theme.spacing.xs,
   },
   heroMetaItem: {
     flex: 1,

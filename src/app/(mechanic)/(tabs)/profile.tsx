@@ -85,7 +85,7 @@ export default function MechanicProfileScreen() {
             onRemoveCertification={state.removeCertification}
             reviews={state.reviews}
             saving={state.saving}
-            onSave={() => void state.handleSave()}
+            onSave={state.handleSave}
             onOpenLogout={() => state.setLogoutConfirmOpen(true)}
           />
         </ScrollView>

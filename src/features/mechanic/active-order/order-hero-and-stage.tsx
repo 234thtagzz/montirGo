@@ -2,9 +2,11 @@ import { Pressable, View } from 'react-native';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { Surface } from '@/components/ui/surface';
 import { SwipeAction } from '@/components/ui/swipe-action';
 import { AppText } from '@/components/ui/text';
+import { useToast } from '@/components/ui/toast';
 import { AssignmentPendingCard } from '@/features/mechanic/components/assignment-pending-card';
 import { TripEntryCard } from '@/features/mechanic/components/trip/trip-entry-card';
 import { getMechanicProgressLabel } from '@/features/mechanic/constants';
@@ -16,6 +18,7 @@ import {
 } from '@/features/service-request/status';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatDateTime } from '@/utils/format';
+import { openPhoneDialer } from '@/utils/whatsapp';
 
 interface OrderHeroAndStageProps {
   order: MechanicOrderDetail;
@@ -34,6 +37,19 @@ export function OrderHeroAndStage({
 }: OrderHeroAndStageProps) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const { showToast } = useToast();
+
+  const clientPhone = order.client_phone || order.contact_phone;
+  const callClient = async () => {
+    const res = await openPhoneDialer(clientPhone);
+    if (!res.ok) {
+      showToast({
+        tone: 'warning',
+        title: 'Gagal membuka telepon',
+        message: res.error ?? 'Nomor client tidak tersedia.',
+      });
+    }
+  };
 
   const meta = getStatusMeta(order.status);
   const quoteMeta = getQuoteStatusMeta(order.quote_status);
@@ -102,7 +118,7 @@ export function OrderHeroAndStage({
           </View>
         ) : null}
 
-        <View style={styles.divider} />
+        <HairlineDivider style={styles.divider} />
 
         <View style={styles.clientRow}>
           <Avatar name={order.client_name ?? 'Client'} size={42} />
@@ -114,19 +130,33 @@ export function OrderHeroAndStage({
               Pelanggan yang kamu tangani
             </AppText>
           </View>
-          {order.client_phone || order.contact_phone ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Hubungi pelanggan lewat WhatsApp"
-              onPress={onChatClient}
-              style={({ pressed }) => [styles.chatButton, pressed && styles.pressed]}
-            >
-              <Ionicons
-                name="logo-whatsapp"
-                size={20}
-                color={theme.colors.statusSuccessFg}
-              />
-            </Pressable>
+          {clientPhone ? (
+            <View style={styles.clientActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Telepon pelanggan"
+                onPress={() => void callClient()}
+                style={({ pressed }) => [styles.callButton, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name="call-outline"
+                  size={19}
+                  color={theme.colors.textBrand}
+                />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hubungi pelanggan lewat WhatsApp"
+                onPress={onChatClient}
+                style={({ pressed }) => [styles.chatButton, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name="logo-whatsapp"
+                  size={20}
+                  color={theme.colors.statusSuccessFg}
+                />
+              </Pressable>
+            </View>
           ) : null}
         </View>
       </Surface>
@@ -208,8 +238,6 @@ const createStyles = (theme: AppTheme) => ({
     backgroundColor: theme.colors.actionPrimaryBg,
   },
   divider: {
-    height: 1,
-    backgroundColor: theme.colors.borderSubtle,
     marginVertical: theme.spacing.md,
   },
   clientRow: {
@@ -221,11 +249,25 @@ const createStyles = (theme: AppTheme) => ({
     flex: 1,
     gap: 2,
   },
+  clientActions: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  callButton: {
+    width: theme.touchTarget.min,
+    height: theme.touchTarget.min,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    borderWidth: 1,
+    borderColor: theme.colors.brandBorderSubtle,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
   chatButton: {
     width: theme.touchTarget.min,
     height: theme.touchTarget.min,
-    borderRadius: theme.radii.md,
-    borderCurve: theme.components.card.borderCurve,
+    borderRadius: theme.radii.pill,
     backgroundColor: theme.colors.statusSuccessBg,
     borderWidth: 1,
     borderColor: theme.colors.statusSuccessBorder,

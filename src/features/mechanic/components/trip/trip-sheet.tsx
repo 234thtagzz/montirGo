@@ -291,6 +291,7 @@ export function TripSheet({
             icon={primary.icon}
             variant="primary"
             size="cta"
+            shape="pill"
             loading={busy}
             onPress={onPrimary}
             style={styles.cta}

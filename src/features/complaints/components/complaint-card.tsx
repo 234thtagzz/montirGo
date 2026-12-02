@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Image } from 'expo-image';
 import { Badge } from '@/components/ui/badge';
 import { Ionicons } from '@/components/ui/icon';
+import { HairlineDivider } from '@/components/ui/list-row';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { useForegroundEpoch } from '@/hooks/use-foreground';
@@ -99,19 +100,22 @@ export function ComplaintCard({ complaint }: { complaint: Complaint }) {
       ) : null}
 
       {complaint.admin_reply ? (
-        <View style={styles.replyBox}>
-          <View style={styles.replyHead}>
-            <Ionicons
-              name="chatbubble-ellipses-outline"
-              size={14}
-              color={theme.colors.statusInfoFg}
-            />
-            <AppText variant="overline" tone="info">
-              Balasan admin
-            </AppText>
+        <>
+          <HairlineDivider style={styles.replyDivider} />
+          <View style={styles.replyBox}>
+            <View style={styles.replyHead}>
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={14}
+                color={theme.colors.statusInfoFg}
+              />
+              <AppText variant="overline" tone="info">
+                Balasan admin
+              </AppText>
+            </View>
+            <AppText variant="body">{complaint.admin_reply}</AppText>
           </View>
-          <AppText variant="body">{complaint.admin_reply}</AppText>
-        </View>
+        </>
       ) : null}
     </Surface>
   );
@@ -161,6 +165,9 @@ const createStyles = (theme: AppTheme) => ({
     backgroundColor: theme.colors.bgSurfaceSubtle,
     borderWidth: 1,
     borderColor: theme.colors.borderDefault,
+  },
+  replyDivider: {
+    marginTop: theme.spacing.sm,
   },
   replyBox: {
     marginTop: theme.spacing.sm,

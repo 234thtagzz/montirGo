@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +9,7 @@ import { Ionicons } from '@/components/ui/icon';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SectionHeader } from '@/components/ui/section-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
+import { StickyFooter } from '@/components/ui/sticky-footer';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
 import { useToast } from '@/components/ui/toast';
@@ -35,7 +35,6 @@ import { formatDateTime, formatMonthYear } from '@/utils/format';
 export default function MechanicRequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const { showToast } = useToast();
@@ -200,7 +199,7 @@ export default function MechanicRequestDetailScreen() {
         subtitle={`#${order.id.slice(0, 8).toUpperCase()}`}
       />
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -329,17 +328,19 @@ export default function MechanicRequestDetailScreen() {
         ) : null}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <StickyFooter>
         <Button
           label={activeOrderId ? 'Selesaikan Order Dulu' : 'Ajukan Diri'}
           icon="paper-plane-outline"
           variant="primary"
           size="cta"
+          shape="pill"
+          trailingIcon={activeOrderId ? undefined : 'arrow-forward'}
           loading={accepting}
           disabled={activeOrderId != null}
           onPress={openConfirm}
         />
-      </View>
+      </StickyFooter>
 
       <ConfirmSheet
         visible={confirmOpen}
@@ -447,17 +448,6 @@ const createStyles = (theme: AppTheme) => ({
   noticeCopy: {
     flex: 1,
     gap: 2,
-  },
-  footer: {
-    position: 'absolute' as const,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: theme.spacing.screenPadding,
-    paddingTop: theme.spacing.md,
-    backgroundColor: theme.colors.bgCanvas,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderSubtle,
   },
   pressed: {
     opacity: 0.78,

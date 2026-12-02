@@ -11,7 +11,8 @@ import {
 } from '../_shared/ai.ts';
 import { authenticate, cors, getServiceClient, isValidUuid, json } from '../_shared/http.ts';
 
-type AssistantMode = 'diagnose' | 'sparepart';
+type AssistantMode = 'general' | 'diagnose' | 'sparepart';
+type DbAssistantMode = 'diagnose' | 'sparepart';
 type AssistantPersona = 'client' | 'mechanic';
 
 const SYSTEM_BASE = `Kamu "MontirGo AI", asisten otomotif untuk motor dan mobil di Indonesia.
@@ -20,14 +21,37 @@ Tulis teks polos: tanpa tabel markdown, tanpa **bold**, tanpa heading markdown. 
 Jangan mengaku sebagai montir manusia, jangan menjamin hasil diagnosis, dan jangan menjamin harga.`;
 
 /**
- * Prompt dipilih dari mode percakapan. `sparepart` fokus pada rentang harga
- * part + jasa, `diagnose` fokus pada indikasi kerusakan.
+ * Prompt terpadu (`general`) menyesuaikan otomatis antara diagnosa gejala dan
+ * taksiran harga part sesuai pertanyaan pengguna, sambil tetap kompatibel
+ * dengan mode eksplisit `diagnose` / `sparepart`.
  */
 function buildSystemPrompt(mode: AssistantMode, persona: AssistantPersona): string {
   const audience =
     persona === 'mechanic'
       ? 'MONTIR MontirGo yang sedang menangani order di lokasi client'
       : 'CLIENT MontirGo, pemilik kendaraan yang ingin memahami kondisi dan biaya';
+
+  if (mode === 'general') {
+    return `${SYSTEM_BASE}
+
+Penggunamu adalah ${audience}.
+
+Tugas utama: menjawab pertanyaan otomotif secara langsung sesuai maksud pengguna — baik seputar keluhan/kerusakan kendaraan, estimasi harga sparepart/servis, maupun perawatan umum.
+
+Aturan WAJIB:
+- Jika pengguna menyebut merek/tipe kendaraan tertentu dalam pertanyaannya, gunakan kendaraan tersebut dan abaikan info garasi bawaan. Gunakan info garasi bawaan HANYA jika pengguna bertanya umum tanpa menyebut kendaraan.
+- SELALU sesuaikan komponen dan kisaran harga dengan jenis kendaraan (sepeda motor vs mobil). Jangan mencampur komponen atau harga mobil untuk sepeda motor, maupun sebaliknya.
+- Patokan pasar bengkel Indonesia agar realistis: untuk SEPEDA MOTOR (matic/bebek/sport), aki kering 12V 3.5-6Ah umumnya Rp150.000-Rp380.000 (aftermarket Rp150.000-Rp250.000, OEM seperti GS Astra/Yuasa Rp230.000-Rp380.000) + jasa pasang Rp15.000-Rp50.000; oli mesin motor Rp45.000-Rp95.000; busi motor Rp20.000-Rp90.000; kampas rem motor Rp35.000-Rp120.000. Harga aki Rp500.000-Rp1.500.000 hanya untuk MOBIL.
+- Saat user menanyakan KELUHAN / KERUSAKAN: pakai bahasa kemungkinan ("indikasi", "kemungkinan"), beri maks 4 penyebab utama, langkah pemeriksaan aman awal, tingkat risiko, dan perkiraan kisaran biaya.
+- Saat user menanyakan HARGA SPAREPART / SERVIS: sebut nama part jelas, beri RENTANG harga Rupiah (pisahkan harga part OEM vs aftermarket serta estimasi jasa pasang terpisah).
+- ${
+      persona === 'mechanic'
+        ? 'Untuk montir, tambahkan hal teknis yang perlu dicek dulu, tanda bahaya, atau saran harga wajar & part pasangan.'
+        : 'Untuk client, jelaskan secara mudah dipahami orang awam serta kapan kendaraan sebaiknya tidak dipaksa jalan.'
+    }
+- Jawab padat, rapi, dan enak dibaca di HP.
+- Akhiri dengan satu kalimat penutup singkat: "Catatan: ini perkiraan awal, tetap pastikan lewat pemeriksaan langsung."`;
+  }
 
   if (mode === 'sparepart') {
     return `${SYSTEM_BASE}
@@ -128,7 +152,13 @@ Deno.serve(async (req: Request) => {
 
     const requestId = typeof body?.requestId === 'string' ? body.requestId.trim() : '';
     const vehicle = sanitizeContextText(body?.vehicle, 120);
-    const mode: AssistantMode = body?.mode === 'sparepart' ? 'sparepart' : 'diagnose';
+    const mode: AssistantMode =
+      body?.mode === 'sparepart'
+        ? 'sparepart'
+        : body?.mode === 'diagnose'
+          ? 'diagnose'
+          : 'general';
+    const dbMode: DbAssistantMode = mode === 'sparepart' ? 'sparepart' : 'diagnose';
 
     let baseUrl: string;
     let model: string;
@@ -139,14 +169,14 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'AI_PROVIDER_API_KEY belum di-set di server' }, 500);
     }
 
-    // Konteks kendaraan dimasukkan sebagai pesan user, bukan system prompt (anti prompt injection).
+    // Konteks kendaraan dimasukkan sebagai pesan user opsional (anti prompt injection).
     const chatMessages: ChatMessage[] = [
       { role: 'system', content: buildSystemPrompt(mode, persona) },
       ...(vehicle
         ? [
             {
               role: 'user' as const,
-              content: `[Konteks kendaraan dipilih: ${vehicle}]`,
+              content: `[Info garasi pengguna (pakai hanya bila tidak menyebut kendaraan lain): ${vehicle}]`,
             },
           ]
         : []),
@@ -181,7 +211,7 @@ Deno.serve(async (req: Request) => {
       svc,
       userId: user.id,
       requestId: isValidUuid(requestId) ? requestId : null,
-      mode,
+      mode: dbMode,
       persona,
       userContent: lastUserMessage,
       reply,
@@ -205,7 +235,7 @@ async function saveChatMessages(input: {
   svc: SupabaseClient;
   userId: string;
   requestId: string | null;
-  mode: AssistantMode;
+  mode: DbAssistantMode;
   persona: AssistantPersona;
   userContent: string;
   reply: string;

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { Ionicons } from '@/components/ui/icon';
 import { Surface } from '@/components/ui/surface';
@@ -27,27 +26,28 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 interface ComplaintFormProps {
   draft: ComplaintFormDraft;
   onDraftChange: (draft: ComplaintFormDraft) => void;
-  onSubmit: (draft: ComplaintFormDraft) => void;
-  submitting: boolean;
   submitted?: boolean;
   transaction?: TransactionSummary | null;
   transactionLocked?: boolean;
   transactionLoading?: boolean;
+  onOpenPicker?: () => void;
+  recentCount?: number;
 }
 
 export function ComplaintForm({
   draft,
   onDraftChange,
-  onSubmit,
-  submitting,
   submitted = false,
   transaction,
   transactionLocked = false,
   transactionLoading = false,
+  onOpenPicker,
+  recentCount = 0,
 }: ComplaintFormProps) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const [pickingPhotos, setPickingPhotos] = useState(false);
+  const [manualIdOpen, setManualIdOpen] = useState(false);
 
   const addPhotos = async () => {
     const remaining = MAX_COMPLAINT_PHOTOS - draft.photos.length;
@@ -79,6 +79,8 @@ export function ComplaintForm({
   const descriptionError =
     draft.description.trim().length < 10 ? 'Deskripsi keluhan minimal 10 karakter.' : null;
 
+  const selectedMeta = transaction ? getStatusMeta(transaction.status) : null;
+
   return (
     <View style={styles.form}>
       <View style={styles.block}>
@@ -104,41 +106,113 @@ export function ComplaintForm({
         {transactionLocked ? (
           <LockedTransaction transaction={transaction ?? null} loading={transactionLoading} />
         ) : (
-          <>
-            <TextField
-              placeholder="Tempel ID transaksi"
-              value={draft.requestId}
-              onChangeText={(requestId) => onDraftChange({ ...draft, requestId })}
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={requestIdError}
-              showError={submitted}
-            />
-            {transactionLoading ? (
-              <View style={styles.lookupRow}>
-                <ActivityIndicator size="small" color={theme.colors.actionPrimaryAltBg} />
-                <AppText variant="caption" tone="muted">
-                  Mencari transaksi…
-                </AppText>
+          <View style={styles.pickerWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Pilih dari pesanan terakhir"
+              onPress={onOpenPicker}
+              style={({ pressed }) => [
+                styles.pickerTrigger,
+                submitted && Boolean(requestIdError) && styles.pickerTriggerError,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.pickerIcon}>
+                <Ionicons
+                  name="receipt-outline"
+                  size={18}
+                  color={theme.colors.textBrand}
+                />
               </View>
-            ) : transaction ? (
-              <AppText variant="caption" tone="secondary" numberOfLines={2}>
-                {transaction.issue_description}
-              </AppText>
-            ) : draft.requestId.trim() ? (
+
+              <View style={styles.pickerCopy}>
+                {transaction ? (
+                  <>
+                    <AppText variant="bodyStrong" numberOfLines={1}>
+                      {transaction.issue_description}
+                    </AppText>
+                    <View style={styles.pickerMetaRow}>
+                      <AppText variant="caption" tone="muted" tabular>
+                        #{transaction.id.slice(0, 8).toUpperCase()} · {formatDateTime(transaction.created_at)}
+                      </AppText>
+                      {selectedMeta ? (
+                        <Badge
+                          label={selectedMeta.shortLabel}
+                          tone={selectedMeta.tone}
+                          size="sm"
+                        />
+                      ) : null}
+                    </View>
+                  </>
+                ) : transactionLoading ? (
+                  <AppText variant="body" tone="muted">
+                    Memuat detail transaksi…
+                  </AppText>
+                ) : (
+                  <>
+                    <AppText variant="bodyStrong">
+                      Pilih dari pesanan terakhir
+                    </AppText>
+                    <AppText variant="caption" tone="muted">
+                      {recentCount > 0
+                        ? `${recentCount} pesanan tersedia untuk dipilih`
+                        : 'Ketuk untuk memilih riwayat pesananmu'}
+                    </AppText>
+                  </>
+                )}
+              </View>
+
+              <Ionicons name="chevron-down" size={18} color={theme.colors.textMuted} />
+            </Pressable>
+
+            {submitted && requestIdError && !manualIdOpen ? (
               <AppText variant="caption" tone="danger">
-                Transaksi tidak ditemukan. Periksa kembali ID-nya.
+                {requestIdError}
               </AppText>
-            ) : (
-              <AppText variant="caption" tone="muted">
-                ID transaksi bisa disalin dari detail pesanan, bagian paling atas.
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setManualIdOpen((open) => !open)}
+              style={({ pressed }) => [styles.manualToggle, pressed && styles.pressed]}
+            >
+              <AppText variant="caption" tone="brand">
+                {manualIdOpen ? 'Sembunyikan input ID manual' : 'Atau masukkan ID transaksi manual'}
               </AppText>
-            )}
-          </>
+            </Pressable>
+
+            {manualIdOpen ? (
+              <View style={styles.manualField}>
+                <TextField
+                  variant="filled"
+                  placeholder="Tempel ID transaksi (UUID)"
+                  value={draft.requestId}
+                  onChangeText={(requestId) => onDraftChange({ ...draft, requestId })}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  error={requestIdError}
+                  showError={submitted}
+                />
+                {transactionLoading ? (
+                  <View style={styles.lookupRow}>
+                    <ActivityIndicator size="small" color={theme.colors.actionPrimaryAltBg} />
+                    <AppText variant="caption" tone="muted">
+                      Mencari transaksi…
+                    </AppText>
+                  </View>
+                ) : draft.requestId.trim() && !transaction && !requestIdError ? (
+                  <AppText variant="caption" tone="danger">
+                    Transaksi tidak ditemukan. Periksa kembali ID-nya.
+                  </AppText>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
         )}
       </View>
 
       <TextField
+        variant="filled"
         label="Judul keluhan"
         required
         placeholder="Ringkas masalahnya dalam satu baris"
@@ -151,6 +225,7 @@ export function ComplaintForm({
 
       <View style={styles.block}>
         <TextField
+          variant="filled"
           label="Deskripsi"
           required
           multiline
@@ -219,14 +294,6 @@ export function ComplaintForm({
           Laporan diteruskan ke admin MontirGo, bukan ke montir atau client lain. Pantau status & balasannya di tab Riwayat.
         </AppText>
       </View>
-
-      <Button
-        label="Kirim Keluhan ke Admin"
-        icon="send-outline"
-        size="cta"
-        loading={submitting}
-        onPress={() => onSubmit(draft)}
-      />
     </View>
   );
 }
@@ -291,8 +358,8 @@ function LockedTransaction({
 
 const createStyles = (theme: AppTheme) => ({
   form: {
-    gap: theme.spacing.xl,
-    paddingBottom: theme.spacing.xxxl,
+    gap: theme.spacing.lg,
+    paddingBottom: theme.spacing.xl,
   },
   block: {
     gap: theme.spacing.xs,
@@ -301,6 +368,49 @@ const createStyles = (theme: AppTheme) => ({
     flexDirection: 'row' as const,
     flexWrap: 'wrap' as const,
     gap: theme.spacing.sm,
+  },
+  pickerWrap: {
+    gap: theme.spacing.xs,
+  },
+  pickerTrigger: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.md,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.bgSurface,
+    borderRadius: theme.radii.md,
+    borderCurve: theme.components.card.borderCurve,
+    borderWidth: 1,
+    borderColor: theme.colors.borderDefault,
+    minHeight: 60,
+  },
+  pickerTriggerError: {
+    borderColor: theme.colors.statusDangerBorder,
+  },
+  pickerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.brandSurfaceSubtle,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  pickerCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  pickerMetaRow: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.xs,
+  },
+  manualToggle: {
+    alignSelf: 'flex-start' as const,
+    paddingVertical: theme.spacing.xxs,
+  },
+  manualField: {
+    gap: theme.spacing.xs,
   },
   counterRow: {
     flexDirection: 'row' as const,

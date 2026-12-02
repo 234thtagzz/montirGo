@@ -4,20 +4,26 @@ import { AppText } from '@/components/ui/text';
 import { useAppTheme, useThemedStyles, type AppTheme, type ThemePreference } from '@/theme';
 
 const OPTIONS: SegmentedOption<ThemePreference>[] = [
-  { value: 'system', label: 'Ikuti Sistem' },
+  { value: 'system', label: 'Sistem' },
   { value: 'light', label: 'Terang' },
   { value: 'dark', label: 'Gelap' },
 ];
 
-export function ThemeSwitcher() {
+interface ThemeSwitcherProps {
+  showLabel?: boolean;
+}
+
+export function ThemeSwitcher({ showLabel = false }: ThemeSwitcherProps) {
   const { preference, setPreference } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
     <View style={styles.wrap}>
-      <AppText variant="caption" tone="secondary">
-        Tampilan aplikasi
-      </AppText>
+      {showLabel ? (
+        <AppText variant="caption" tone="secondary">
+          Tampilan aplikasi
+        </AppText>
+      ) : null}
       <Segmented options={OPTIONS} value={preference} onChange={setPreference} />
     </View>
   );

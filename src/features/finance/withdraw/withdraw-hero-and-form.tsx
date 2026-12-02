@@ -168,6 +168,7 @@ export function WithdrawHeroAndForm({
       <SectionHeader eyebrow="NOMINAL" title="Mau tarik berapa?" />
       <TextField
         label="Nominal pencairan (Rp)"
+        variant="filled"
         value={amountText ? amount.toLocaleString('id-ID') : ''}
         onChangeText={(text) => {
           onChangeAmountText(text.replace(/[^0-9]/g, ''));
@@ -337,6 +338,7 @@ export function WithdrawHeroAndForm({
         icon="arrow-up-circle-outline"
         variant="primary"
         size="cta"
+        shape="pill"
         loading={submitting}
         disabled={!canSubmit}
         onPress={onOpenConfirm}

@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/badge';
 import { Ionicons, type IconName } from '@/components/ui/icon';
 import { Surface } from '@/components/ui/surface';
 import { AppText } from '@/components/ui/text';
-import { ThemeSwitcher } from '@/components/ui/theme-switcher';
 import { OnlineCard } from '@/features/mechanic/components/online-card';
 import type { MechanicProfile } from '@/features/mechanic/service';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
@@ -37,6 +36,9 @@ export function ProfileHeroAndStatus({
 
   const verified = profile?.is_verified ?? false;
   const rating = Number(profile?.rating_avg ?? 0);
+  const vehicleSummary = [profile?.vehicle_label, profile?.vehicle_plate]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + theme.spacing.md }]}>
@@ -61,11 +63,11 @@ export function ProfileHeroAndStatus({
             onPress={onPickAvatar}
             style={({ pressed }) => [styles.avatarWrap, pressed && styles.pressed]}
           >
-            <Avatar name={name} uri={avatarUrl} size={72} />
+            <Avatar name={name} uri={avatarUrl} size={68} />
             <View style={styles.avatarEdit}>
               <Ionicons
                 name={uploadingAvatar ? 'hourglass-outline' : 'camera'}
-                size={14}
+                size={13}
                 color={theme.colors.actionPrimaryFg}
               />
             </View>
@@ -78,12 +80,21 @@ export function ProfileHeroAndStatus({
             <AppText variant="caption" tone="secondary" numberOfLines={1}>
               {email}
             </AppText>
-            <Badge
-              size="sm"
-              tone="info"
-              icon="construct-outline"
-              label="Akun Montir"
-            />
+            {vehicleSummary ? (
+              <Badge
+                size="sm"
+                tone="neutral"
+                icon="car-outline"
+                label={vehicleSummary}
+              />
+            ) : (
+              <Badge
+                size="sm"
+                tone="info"
+                icon="construct-outline"
+                label="Akun Montir"
+              />
+            )}
           </View>
         </View>
 
@@ -110,10 +121,6 @@ export function ProfileHeroAndStatus({
       </Surface>
 
       <OnlineCard online={online} onToggle={onToggleOnline} />
-
-      <Surface variant="default" padding="lg">
-        <ThemeSwitcher />
-      </Surface>
     </View>
   );
 }

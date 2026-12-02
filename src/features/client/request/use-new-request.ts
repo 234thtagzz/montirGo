@@ -34,6 +34,10 @@ import {
   pickVehiclePhoto,
   uploadVehiclePhoto,
 } from '@/features/vehicles/photo';
+import {
+  getPrimaryVehicleId,
+  sortVehiclesWithPrimary,
+} from '@/features/vehicles/primary-storage';
 import { useSessionUser } from '@/hooks/use-session-user';
 import { getCsWhatsAppNumber } from '@/utils/whatsapp';
 
@@ -41,6 +45,11 @@ export const PRESET_CATEGORIES = SERVICE_CATEGORIES.filter((category) => !catego
 
 export type BookingSheetKind = 'category' | 'vehicle' | 'detail' | 'location' | null;
 export type DetailFocusField = 'issue' | 'phone' | null;
+
+function normalizeTierParam(tier?: string): CalloutFeeTier | null {
+  if (tier === 'motor' || tier === 'mobil' || tier === 'derek') return tier;
+  return null;
+}
 
 function deriveTierForVehicle(
   categoryKey: string,
@@ -51,7 +60,12 @@ function deriveTierForVehicle(
   return 'motor';
 }
 
-export function useNewRequest(params: { category?: string; vehicleId?: string }) {
+export function useNewRequest(params: {
+  category?: string;
+  vehicleId?: string;
+  tier?: string;
+  issue?: string;
+}) {
   const router = useRouter();
   const { user, loading: sessionLoading } = useSessionUser();
   const userId = user?.id;
@@ -59,7 +73,10 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
 
   const prewarm = getPrewarmedClientData();
   const initialCategory = getCategory(params.category) ?? PRESET_CATEGORIES[0];
+  const explicitTier = normalizeTierParam(params.tier);
+  const explicitIssue = params.issue?.trim() || '';
   const initialTier: CalloutFeeTier =
+    explicitTier ??
     initialCategory.defaultTier ??
     deriveTierForVehicle(
       initialCategory.key,
@@ -70,7 +87,7 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
   const [categoryKey, setCategoryKey] = useState(initialCategory.key);
   const [calloutTier, setCalloutTier] = useState<CalloutFeeTier>(initialTier);
   const [tierManuallyChosen, setTierManuallyChosen] = useState(
-    initialCategory.key === 'derek',
+    Boolean(explicitTier) || initialCategory.key === 'derek',
   );
   const [pricing, setPricing] = useState<PlatformPricingAndSupport>(prewarm.pricing);
   const [vehicles, setVehicles] = useState<ClientVehicle[]>(prewarm.vehicles);
@@ -78,7 +95,7 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     params.vehicleId ??
       (prewarm.vehicles.length === 1 ? prewarm.vehicles[0].id : null),
   );
-  const [issue, setIssue] = useState(initialCategory.presetIssue ?? '');
+  const [issue, setIssue] = useState(explicitIssue || initialCategory.presetIssue || '');
   const [symptoms, setSymptoms] = useState('');
   const [address, setAddress] = useState(prewarm.location?.address ?? '');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
@@ -133,29 +150,40 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     : null;
 
   const loadContext = useCallback(async () => {
-    const [vehiclesRes, pricingRes] = await Promise.allSettled([
-      listMyVehicles(),
-      getPlatformPricingAndSupport(),
+    const [vehiclesRes, pricingRes, primaryId] = await Promise.all([
+      listMyVehicles().then(
+        (value) => ({ ok: true as const, value }),
+        () => ({ ok: false as const }),
+      ),
+      getPlatformPricingAndSupport().then(
+        (value) => ({ ok: true as const, value }),
+        () => ({ ok: false as const }),
+      ),
+      userId ? getPrimaryVehicleId(userId) : Promise.resolve(null),
     ]);
 
-    if (vehiclesRes.status === 'fulfilled') {
-      const nextVehicles = vehiclesRes.value;
+    if (vehiclesRes.ok) {
+      const nextVehicles = sortVehiclesWithPrimary(vehiclesRes.value, primaryId);
       setVehicles(nextVehicles);
       setPrewarmedVehicles(nextVehicles);
-      if (!userSelectedVehicleRef.current && nextVehicles.length === 1) {
-        const only = nextVehicles[0];
-        setVehicleId((current) => current ?? only.id);
-        if (!tierManuallyChosen) {
-          setCalloutTier(deriveTierForVehicle(categoryKey, only));
+      if (!userSelectedVehicleRef.current) {
+        const preferred =
+          (primaryId ? nextVehicles.find((v) => v.id === primaryId) : null) ??
+          (nextVehicles.length === 1 ? nextVehicles[0] : null);
+        if (preferred) {
+          setVehicleId((current) => current ?? preferred.id);
+          if (!tierManuallyChosen) {
+            setCalloutTier(deriveTierForVehicle(categoryKey, preferred));
+          }
         }
       }
     }
 
-    if (pricingRes.status === 'fulfilled') {
+    if (pricingRes.ok) {
       setPricing(pricingRes.value);
       setPrewarmedPricing(pricingRes.value);
     }
-  }, [categoryKey, tierManuallyChosen]);
+  }, [userId, categoryKey, tierManuallyChosen]);
 
   useFocusEffect(
     useCallback(() => {
@@ -165,7 +193,6 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
 
   // Pulihkan draf offline (TTL 2 jam, scoped per user) sekali saat user tersedia.
   useEffect(() => {
-    const userId = user?.id;
     if (!userId || draftLoadedRef.current) return;
     draftLoadedRef.current = true;
     let active = true;
@@ -174,7 +201,12 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
       if (!active || !draft) return;
       // Hanya pulihkan draf jika user belum mulai mengedit form saat ini.
       setDraftRestored(true);
-      if (draft.issue && (!params.category || draft.categoryKey === categoryKey)) {
+      if (
+        draft.issue &&
+        !explicitIssue &&
+        !explicitTier &&
+        (!params.category || draft.categoryKey === categoryKey)
+      ) {
         setCategoryKey(draft.categoryKey);
         setCalloutTier(draft.calloutTier);
         setIssue(draft.issue);
@@ -198,7 +230,7 @@ export function useNewRequest(params: { category?: string; vehicleId?: string })
     return () => {
       active = false;
     };
-  }, [user?.id, params.category, params.vehicleId, categoryKey]);
+  }, [userId, params.category, params.vehicleId, categoryKey, explicitIssue, explicitTier]);
 
   // Simpan draf otomatis dengan debounce 400ms agar aman saat sinyal putus-nyambung.
   useEffect(() => {

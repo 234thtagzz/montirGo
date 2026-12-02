@@ -388,6 +388,7 @@ export default function PayoutAccountsScreen() {
 
             <TextField
               label={type === 'bank' ? 'Nomor rekening' : 'Nomor e-wallet'}
+              variant="filled"
               required
               value={accountNumber}
               onChangeText={(text) =>
@@ -403,6 +404,7 @@ export default function PayoutAccountsScreen() {
 
             <TextField
               label="Nama pemilik"
+              variant="filled"
               required
               value={holderName}
               onChangeText={setHolderName}
@@ -451,6 +453,7 @@ export default function PayoutAccountsScreen() {
               icon="add-circle-outline"
               variant="primary"
               size="cta"
+              shape="pill"
               loading={saving}
               disabled={saving}
               onPress={() => void addAccount()}
