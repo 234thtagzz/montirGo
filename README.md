@@ -69,13 +69,14 @@ Proyek sudah memasang `expo-dev-client` dan mengonfigurasi plugin native di `app
 
 ```
 .github/workflows/ci.yml  Pipeline CI (tsc, lint, Deno check/test, Supabase RLS & ledger tests)
+assets/icons/             21 custom icon Soft 2.5D (services, tiers, map, features, reviews, journey)
 assets/sounds/            Suara alert notifikasi custom (montirgo_alert.mp3 / _ios.aiff)
-docs/                     Dokumentasi arsitektur, DB/RLS, state machine, pembayaran, & deploy
+docs/                     Dokumentasi arsitektur, DB/RLS, state machine, pembayaran, design, & plan
 src/
   app/                    Route Expo Router (client, mechanic, auth)
-  components/             Komponen UI bersama
+  components/             Primitif UI bersama (src/components/ui/)
   features/               Logika per fitur (auth, service-request, mechanic, finance, ai-assistant, ...)
-  constants/              Token brand & gaya global
+  theme/                  Token desain 3 lapis (Light/Dark WCAG AA, Plus Jakarta Sans, motion)
   lib/                    Klien Supabase, SecureStore, realtime resync, helper
 supabase/
   functions/              10 Edge Functions (AI, pembayaran & payout Xendit, cash guard, webhook, push)

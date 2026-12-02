@@ -31,13 +31,13 @@ Primitif kontrol mengambang di atas peta full-screen (`pointerEvents="box-none"`
 Logo resmi MontirGo (`variant: 'mark' | 'wordmark' | 'full'`, `size: 'sm' | 'md' | 'lg' | 'xl'`, `layout: 'horizontal' | 'vertical'`, `tone: 'auto' | 'light'`, plus `showTagline`).
 
 ### `CustomIcon` (`src/components/ui/custom-icon.tsx`)
-Registri terpusat berbasis `expo-image` untuk seluruh 15 custom icon Soft 2.5D MontirGo (`assets/icons/{services,tiers,map,features}/`), mendukung `badge?: 'none' | 'squircle' | 'circle'` dan `badgeTone`.
+Registri terpusat berbasis `expo-image` untuk seluruh 21 custom icon Soft 2.5D MontirGo (`assets/icons/{services,tiers,map,features,reviews,journey}/`), mendukung `badge?: 'none' | 'squircle' | 'circle'` dan `badgeTone`.
 
 ### `SectionHeader` (`src/components/ui/section-header.tsx`)
 Judul bagian dengan `eyebrow` (`overline` 11px) dan tombol aksi `>= 48px` tinggi sentuh.
 
 ### `ThemeSwitcher` (`src/components/ui/theme-switcher.tsx`)
-Pemilih tema 3 arah (`Ikuti Sistem` / `Terang` / `Gelap`) yang terhubung langsung ke `useAppTheme()`.
+Pemilih tema 3 arah ringkas (`Sistem` / `Terang` / `Gelap`) yang terhubung langsung ke `useAppTheme()`, dengan prop opsional `showLabel?: boolean` (default `false`).
 
 ---
 
@@ -83,7 +83,7 @@ Pil status semantik (`tone: 'info' | 'success' | 'warning' | 'danger' | 'neutral
 Banner non-blocking di bawah safe-area atas dengan animasi Reanimated (`useReducedMotion()`), `accessibilityLiveRegion="polite"`, dan tombol tutup ber-`hitSlop`.
 
 ### `BottomSheet` (`src/components/ui/bottom-sheet.tsx`)
-Panel bawah Reanimated + RNGH v3 di dalam `<Modal transparent statusBarTranslucent>` dengan `GestureHandlerRootView` tersendiri (wajib di Android agar gestur berjalan di atas window Modal). Mendukung swipe-down dismiss, tap backdrop, dan tombol Back Android.
+Panel bawah Reanimated + RNGH v3 di dalam `<Modal transparent statusBarTranslucent>` dengan `GestureHandlerRootView` tersendiri (wajib di Android agar gestur berjalan di atas window Modal). Mendukung swipe-down dismiss, tap backdrop, tombol Back Android, `scrollable?: boolean`, `footer?: ReactNode`, dan padding aman saat keyboard terbuka.
 
 ### `DraggableSheet` (`src/components/ui/draggable-sheet.tsx`)
 Panel bawah persisten (*non-modal*, tanpa scrim gelap) dengan multi-snap (`snapPoints`, mis. `['28%', '55%', '85%']`) berbasis Reanimated + RNGH v3 agar melayang mulus di atas peta full-screen sementara peta tetap interaktif. Mendukung `header`, `footer`, `scrollable`, `useReducedMotion()`, dan `accessibilityActions` (`expand`/`collapse`).

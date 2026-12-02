@@ -10,9 +10,9 @@
 | :--- | :--- | :--- |
 | **Riwayat & "Panggil Lagi"** | Di `my-requests.tsx`, hapus kotak 3-counter `Total \| Aktif \| Selesai` dan pakai segmented filter pill. Kartu order `paid` punya aksi **"Panggil Lagi"** yang pre-fill **kendaraan & armada yang sama** di `request/new` tanpa menyalin deskripsi keluhan lama. | Pola Grab *Reorder* mengurangi friksi, sambil mencegah user tidak sengaja mengirim keluhan lama. |
 | **Garasi & Kendaraan Utama** | Simpan pilihan **Kendaraan Utama** di `AsyncStorage` per user (tanpa ubah skema DB). Kendaraan utama dipin paling atas dengan badge `"Utama"` dan otomatis terpilih di `request/new` (fallback: auto-pilih bila kendaraan cuma 1). | Mempercepat alur 3-Tap tanpa menambah migrasi database yang tidak perlu. |
-| **Profil Client** | Header identitas ringkas + mini stat inline (`N Pesanan · N Kendaraan`), hapus kartu promo duplikat, ringkas blok *Informasi Pribadi* jadi 1 baris **"Data Diri & Identitas"** yang membuka `BottomSheet`, tambah shortcut `Keluhan Transaksi`. | Pola Uber/Grab Account List: layar utama muat ringkas, scannable dalam 2 detik. |
-| **Profil Montir** | Ubah form panjang ~600 baris menjadi **Grouped Native Settings List** (`ListRow` + `HairlineDivider`). Tiap kategori (`Identitas`, `Kendaraan`, `Bengkel & Foto`, `Keahlian & Sertifikasi`, `Ulasan`) membuka **`BottomSheet` terfokus**. Tambah grup shortcut `Keuangan & Bantuan`. | Menghilangkan kesan halaman web panjang dan membuat keyboard jauh lebih nyaman saat mengedit 1 bagian. |
-| **AI Asisten** | Pakai `Segmented` Sky Blue + tombol **`Baru`** di header, ikon Soft 2.5D `ai-assistant`, animasi 3-titik mengetik, **inline Retry card** saat gagal, serta **Contextual Action Card** *"Panggil Montir →"* di bawah jawaban Diagnosa Client (pre-fill kendaraan & ringkasan keluhan). | Meniru ChatGPT Mobile (anti blank page & recovery cepat) + Super-App rich action card. |
+| **Profil Client** | Header identitas ringkas + mini stat inline (`N Pesanan · N Kendaraan`), hapus kartu promo duplikat, ringkas blok *Informasi Pribadi* jadi 1 baris **"Data Diri & Identitas"** yang membuka `BottomSheet`, tambah shortcut `Keluhan Transaksi`, serta letakkan **pengaturan tema (`Sistem \| Terang \| Gelap`) ringkas di bagian bawah** tepat di atas tombol `Keluar`. | Pola Uber/Grab Account List: layar utama muat ringkas & fokus pada fungsi utama akun, sementara pengaturan tema tetap mudah dijangkau di bawah. |
+| **Profil Montir** | Ubah form panjang ~600 baris menjadi **Grouped Native Settings List** (`ListRow` + `HairlineDivider`). Tiap kategori (`Identitas`, `Kendaraan`, `Bengkel & Foto`, `Keahlian & Sertifikasi`, `Ulasan`) membuka **`BottomSheet` terfokus**. Tambah grup shortcut `Keuangan & Bantuan`, dan letakkan **`TAMPILAN` (`ThemeSwitcher` ringkas)** di bagian bawah tepat di atas tombol `Keluar`. | Menghilangkan kesan halaman web panjang, keyboard nyaman saat mengedit 1 bagian, dan tema tidak menyita bagian atas. |
+| **AI Asisten** | **1 percakapan terpadu** (`mode: 'general'` di UI & Edge Function): tanpa tab `Diagnosa \| Harga Sparepart`, tanpa baris chip kendaraan, dan tanpa tombol `Panggil Montir →`. Konteks Garasi dikirim diam-diam di background (hanya dipakai jika user tidak menyebut kendaraan lain). Header ringkas (`←`, avatar `ai-assistant`, **`MontirGo AI`**, tombol chat baru), empty state bersih dengan 4 chip saran campuran, **avatar AI rata atas sejajar sudut bubble** + jam pesan `HH:mm`, animasi 3-titik, inline retry card, serta **omni input mengambang** berjarak aman dari navigasi Android. | Terinspirasi clean mobile chat ala WhatsApp / ChatGPT: cepat langsung tanya apa saja tanpa friksi pilih mode/kendaraan. |
 | **Notifikasi** | Hapus auto-mark-all saat layar dibuka. Gunakan **penandaan manual**: tombol header **"Tandai dibaca"** (tandai semua) + otomatis menandai 1 item dibaca **saat diketuk** (`markNotificationRead`). Visual item unread: titik Sky Blue + tint surface halus + judul tebal. | Menjaga visual item baru tetap terlihat sampai pengguna benar-benar membacanya. |
 | **Komplain / Keluhan** | Tambah **Picker Pesanan Terakhir (`BottomSheet`)** saat `transactionLocked` false agar user tidak perlu salin-tempel UUID manual (dengan fallback input ID opsional), `TextField variant="filled"`, dan submit di `StickyFooter`. | Mengadaptasi Help Center Grab/Uber yang *context-first*. |
 
@@ -49,13 +49,12 @@
   - Header identitas ringkas: Avatar + Nama + Email + pill stat inline (`N Pesanan · N Kendaraan`), sehingga blok *Ringkasan Aktivitas* lama dilebur.
   - Hapus kartu promosi duplikat `"Butuh bantuan montir?"`.
   - Susun dalam **Grouped Native Settings List** (`Surface` + `ListRow` + `HairlineDivider`):
-    1. **Tampilan:** `ThemeSwitcher` segmented Sky Blue (`Ikuti Sistem / Terang / Gelap`).
-    2. **Akun & Data Diri:** 1 baris menu **`Data Diri & Identitas`** (menampilkan preview nomor WA/email) yang membuka **`BottomSheet`** detail lengkap (`Nama lengkap`, `Email`, `Nomor WhatsApp`, `Nomor Identitas KTP`, `Bergabung sejak`).
-    3. **Aktivitas & Bantuan:** `Pesanan Saya`, `Garasi Saya`, `Notifikasi`, `Keluhan Transaksi` (`/(client)/complaints`), `Daftar Layanan & Bantuan`, serta baris `Email Dukungan` (`support@montirgo.id`).
+    1. **Akun:** 1 baris menu **`Data Diri & Identitas`** (menampilkan preview nomor WA/email) yang membuka **`BottomSheet`** detail lengkap (`Nama lengkap`, `Email`, `Nomor WhatsApp`, `Nomor Identitas KTP`, `Bergabung sejak`).
+    2. **Aktivitas & Bantuan:** `Pesanan Saya`, `Garasi Saya`, `Notifikasi`, `Keluhan Transaksi` (`/(client)/complaints`), `Daftar Layanan & Bantuan`, serta baris `Email Dukungan` (`support@montirgo.id`).
+    3. **Tampilan (di bagian bawah):** Label `TAMPILAN` + `ThemeSwitcher` ringkas (`Sistem | Terang | Gelap`) tanpa deskripsi panjang, tepat di atas tombol `Keluar dari akun`.
   - Tombol `Keluar dari akun` bersih di bagian bawah dengan `ConfirmSheet`.
 - **Profil Montir (`(mechanic)/(tabs)/profile.tsx`):**
-  - Hero ringkas: Avatar (tap kamera ganti foto) + Nama + Badge Verifikasi + 3 metrik `tabular-nums` (`Rating`, `Ulasan`, `Job selesai`) + badge ringkas plat kendaraan operasional (jika terisi).
-  - Status `OnlineCard` & `ThemeSwitcher` Sky Blue.
+  - Hero ringkas: Avatar (tap kamera ganti foto) + Nama + Badge Verifikasi + 3 metrik `tabular-nums` (`Rating`, `Ulasan`, `Job selesai`) + badge ringkas plat kendaraan operasional (jika terisi), diikuti `OnlineCard`.
   - Ganti form panjang terbuka menjadi **Grouped Native Settings List** (`ListRow` + `HairlineDivider`) yang membuka **`BottomSheet` terfokus** saat ditekan (tanpa route baru):
     1. `Identitas & Kontak` (Nama lengkap, WA, KTP read-only, Tentang saya, Pengalaman)
     2. `Kendaraan Operasional` (Label kendaraan & Nomor polisi)
@@ -63,20 +62,19 @@
     4. `Keahlian & Sertifikasi` (Spesialisasi kendaraan, Keahlian, daftar Sertifikasi)
     5. `Ulasan Pelanggan (N)` (`BottomSheet` daftar ulasan dari client)
   - Tambah grup menu **`Keuangan & Bantuan`**: `Pendapatan & Saldo` (`earnings.tsx`), `Rekening Pencairan` (`payout-accounts.tsx`), `Keluhan Transaksi` (`complaints.tsx`), dan `Notifikasi` (`notifications.tsx`).
-  - Tombol `Keluar dari akun` di paling bawah dengan `ConfirmSheet`.
+  - Bagian **`TAMPILAN`** (`ThemeSwitcher` ringkas `Sistem | Terang | Gelap`) diletakkan di bagian bawah tepat di atas tombol `Keluar dari akun`.
 
 ## 4. AI Asisten (`assistant-chat.tsx` — Client & Montir)
 - Diakses dari shortcut/tombol mengambang di Beranda (Client `Tanya AI` & Montir `AI Asisten`).
-- **Header & Mode:**
-  - Gunakan `Segmented` Sky Blue standar untuk switch mode `Diagnosa` / `Estimasi Harga`.
-  - Tambahkan aksi **`Baru`** (reset percakapan aktif) di kanan header saat ada pesan.
-- **Tampilan Chat Modern:**
-  - Greeting awal & avatar bubble AI memakai ikon **Soft 2.5D `ai-assistant`**.
-  - Bubble pengguna kanan (Sky Blue solid), bubble AI kiri (`Surface` bersih dengan jarak nyaman), plus *starter prompt chips* yang langsung kirim saat diketuk.
-  - Indikator mengetik animasi 3-titik (`Reanimated`) saat AI memproses jawaban.
-  - **Inline Retry Card** di dalam thread saat request gagal (menjaga teks pertanyaan tetap ada dengan tombol `Coba Lagi`, tidak hanya Toast).
-  - **Contextual Action Card (khusus Client, `mode === 'diagnose'` & tanpa `requestId`):** Kartu tipis di bawah balasan AI dengan tombol **`Panggil Montir →`** yang langsung mengarahkan ke `/(client)/request/new` sambil membawa **kendaraan terpilih** dan **ringkasan keluhan terakhir**.
-  - Input bar berbentuk pill menempel mulus di atas keyboard dengan tombol kirim bulat Sky Blue.
+- **Percakapan Terpadu (`mode: 'general'`):**
+  - Tanpa tab pemisah `Diagnosa | Harga Sparepart` dan tanpa baris chip pemilih kendaraan: pengguna langsung mengetik keluhan maupun pertanyaan harga sparepart dalam 1 chat tunggal.
+  - Prompt terpadu di `supabase/functions/ai-assistant/index.ts` otomatis menyesuaikan jawaban (diagnosa kerusakan vs kisaran harga part + jasa), serta memakai info Garasi (dikirim diam-diam di background oleh `(client)/ai-assistant.tsx`) hanya bila pengguna tidak menyebut kendaraan lain (tetap kompatibel dengan constraint DB `ai_chat_messages`).
+- **Tampilan Chat Clean ala Mobile Messenger:**
+  - Header ringkas: tombol kembali, avatar `ai-assistant`, **`MontirGo AI`**, subtitle 1 baris, dan tombol ikon chat baru (`create-outline`) di kanan saat sudah ada percakapan.
+  - Empty state lapang: ikon `ai-assistant` bulat, sapaan 1 kalimat, 4 chip saran singkat campuran (diagnosa + harga), dan 1 baris disclaimer halus.
+  - **Avatar AI rata atas** (`alignItems: 'flex-start'`) sejajar dengan sudut atas bubble (`borderTopLeftRadius: 4` untuk AI, `borderTopRightRadius: 4` untuk pengguna), lengkap dengan jam pesan `HH:mm` di pojok bawah bubble.
+  - Animasi mengetik 3-titik (`Reanimated`) sejajar avatar AI + **Inline Retry Card** dengan tombol `Coba Lagi` saat request gagal.
+  - **Omni input bar mengambang** (tanpa garis border atas kaku, `TextInput` kapsul + tombol kirim bulat Sky Blue) dengan padding bawah aman di atas navigasi 3-tombol Android (`Math.max(insets.bottom + 14, 22)`).
 
 ## 5. Notifikasi (`(client)/notifications.tsx`, `(mechanic)/notifications.tsx`, `src/features/notifications/service.ts`)
 - Tambah helper `markNotificationRead(notificationId: string)` di [service.ts](file:///d:/projects/montirGo/src/features/notifications/service.ts) (update 1 baris berdasar `id` & `user_id`).
