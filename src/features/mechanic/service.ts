@@ -1,5 +1,6 @@
 // Data layer section montir — langsung ke Supabase (RLS menjaga otorisasi, PRD §6/§22).
 import { getCurrentUserId } from '@/lib/auth-session';
+import { assertOnline } from '@/lib/network';
 import { supabase } from '@/lib/supabase';
 import {
   mapAiAnalysis,
@@ -406,8 +407,14 @@ export const ACTIVE_ORDER_MESSAGE =
 
 /**
  * Mengajukan pengambilan request secara atomik via RPC `accept_service_request`.
+ * Menolak lebih awal bila perangkat sedang offline agar montir mendapat pesan
+ * yang jelas tanpa menunggu timeout jaringan.
  */
 export async function acceptOrder(requestId: string): Promise<void> {
+  await assertOnline(
+    'Tidak bisa mengambil request saat sedang offline. Sambungkan internet lalu coba lagi.',
+  );
+
   const id = await getMyId();
   const activeOrderId = await getMyActiveOrderId(id).catch(() => null);
   if (activeOrderId) throw new Error(ACTIVE_ORDER_MESSAGE);

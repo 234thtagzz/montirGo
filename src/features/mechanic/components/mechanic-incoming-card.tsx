@@ -14,6 +14,8 @@ export interface MechanicIncomingCardProps {
   order: IncomingOrder;
   totalCount: number;
   accepting: boolean;
+  /** true saat perangkat offline — tombol terima dinonaktifkan. */
+  offline?: boolean;
   onAccept: () => void;
   onSkip: () => void;
   onOpenDetail: () => void;
@@ -29,6 +31,7 @@ export function MechanicIncomingCard({
   order,
   totalCount,
   accepting,
+  offline = false,
   onAccept,
   onSkip,
   onOpenDetail,
@@ -108,12 +111,13 @@ export function MechanicIncomingCard({
 
       <View style={styles.actions}>
         <Button
-          label="Ajukan Diri"
+          label={offline ? 'Butuh Internet' : 'Ajukan Diri'}
           variant="primary"
           size="cta"
           shape="pill"
-          trailingIcon="arrow-forward"
+          trailingIcon={offline ? 'cloud-offline-outline' : 'arrow-forward'}
           loading={accepting}
+          disabled={offline}
           onPress={onAccept}
         />
         <View style={styles.secondaryRow}>

@@ -19,6 +19,7 @@ import { MechanicNotificationBell } from '@/features/notifications/components/no
 import { formatVehicleLabel } from '@/features/vehicles/constants';
 import { useRefreshOnForeground } from '@/hooks/use-foreground';
 import { useSessionUser } from '@/hooks/use-session-user';
+import { useNetworkStatus, useOnReconnect } from '@/lib/network';
 import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
@@ -29,12 +30,17 @@ const NEW_REQUEST_BADGE = {
   icon: 'flash-outline' as const,
 };
 
+const OFFLINE_ACCEPT_MESSAGE =
+  'Kamu sedang offline. Request tetap bisa dilihat dan notifikasinya tetap masuk, ' +
+  'tetapi mengambil request butuh koneksi internet. Sambungkan lalu coba lagi.';
+
 export default function MechanicRequestsScreen() {
   const { user } = useSessionUser();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const { showToast } = useToast();
   const router = useRouter();
+  const { isOffline } = useNetworkStatus();
 
   const [orders, setOrders] = useState<IncomingOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,6 +76,11 @@ export default function MechanicRequestsScreen() {
     void load();
   });
 
+  // Muat ulang daftar begitu koneksi pulih setelah sempat putus.
+  useOnReconnect(() => {
+    void load();
+  });
+
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
@@ -99,6 +110,15 @@ export default function MechanicRequestsScreen() {
   }, [userId, load]);
 
   const handleAccept = async (id: string) => {
+    if (isOffline) {
+      showToast({
+        tone: 'warning',
+        title: 'Sedang offline',
+        message: OFFLINE_ACCEPT_MESSAGE,
+      });
+      return;
+    }
+
     if (activeOrderId) {
       showToast({
         tone: 'warning',
@@ -154,12 +174,18 @@ export default function MechanicRequestsScreen() {
     <View style={styles.headerStack}>
       <Surface variant="default" padding="md" style={styles.liveStrip}>
         <View style={styles.liveLeft}>
-          <View style={styles.liveDot} />
-          <AppText variant="caption" tone="secondary">
-            Memantau request baru secara realtime
+          <View style={[styles.liveDot, isOffline && styles.liveDotOffline]} />
+          <AppText variant="caption" tone="secondary" style={styles.flexCopy}>
+            {isOffline
+              ? 'Kamu sedang offline — notifikasi request tetap masuk'
+              : 'Memantau request baru secara realtime'}
           </AppText>
         </View>
-        <Ionicons name="radio-outline" size={16} color={theme.colors.textMuted} />
+        <Ionicons
+          name={isOffline ? 'cloud-offline-outline' : 'radio-outline'}
+          size={16}
+          color={isOffline ? theme.colors.statusDangerFg : theme.colors.textMuted}
+        />
       </Surface>
 
       {activeOrderId ? (
@@ -283,15 +309,17 @@ export default function MechanicRequestsScreen() {
               })
             }
             action={{
-              label: activeOrderId
-                ? 'Selesaikan Order Dulu'
-                : acceptingId === item.id
-                  ? 'Mengajukan...'
-                  : 'Ajukan Diri',
-              icon: 'paper-plane-outline',
+              label: isOffline
+                ? 'Butuh Internet'
+                : activeOrderId
+                  ? 'Selesaikan Order Dulu'
+                  : acceptingId === item.id
+                    ? 'Mengajukan...'
+                    : 'Ajukan Diri',
+              icon: isOffline ? 'cloud-offline-outline' : 'paper-plane-outline',
               variant: 'primary',
               loading: acceptingId === item.id,
-              disabled: activeOrderId != null,
+              disabled: activeOrderId != null || isOffline,
               onPress: () => void handleAccept(item.id),
             }}
           />
@@ -329,6 +357,12 @@ const createStyles = (theme: AppTheme) => ({
     height: 7,
     borderRadius: 4,
     backgroundColor: theme.colors.statusSuccessFg,
+  },
+  liveDotOffline: {
+    backgroundColor: theme.colors.statusDangerFg,
+  },
+  flexCopy: {
+    flex: 1,
   },
   lockCard: {
     flexDirection: 'row' as const,

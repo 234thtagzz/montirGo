@@ -23,10 +23,15 @@ import {
 import { AiAnalysisCard } from '@/features/service-request/components/ai-analysis-card';
 import { VehicleProfileCard } from '@/features/vehicles/components/vehicle-profile-card';
 import { useRefreshOnForeground } from '@/hooks/use-foreground';
+import { useNetworkStatus, useOnReconnect } from '@/lib/network';
 import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatDateTime, formatMonthYear } from '@/utils/format';
+
+const OFFLINE_ACCEPT_MESSAGE =
+  'Kamu sedang offline. Notifikasi request tetap masuk, tetapi mengambil request ' +
+  'butuh koneksi internet. Sambungkan lalu coba lagi.';
 
 /**
  * Layar otorisasi montir: detail request SEBELUM diterima.
@@ -38,6 +43,7 @@ export default function MechanicRequestDetailScreen() {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const { showToast } = useToast();
+  const { isOffline } = useNetworkStatus();
 
   const [order, setOrder] = useState<IncomingRequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,6 +81,10 @@ export default function MechanicRequestDetailScreen() {
     void load();
   });
 
+  useOnReconnect(() => {
+    void load();
+  });
+
   useEffect(() => {
     if (!id) return;
     const channel = createRealtimeChannel(`mechanic-request-${id}`)
@@ -96,6 +106,14 @@ export default function MechanicRequestDetailScreen() {
 
   const openConfirm = () => {
     if (!order) return;
+    if (isOffline) {
+      showToast({
+        tone: 'warning',
+        title: 'Sedang offline',
+        message: OFFLINE_ACCEPT_MESSAGE,
+      });
+      return;
+    }
     if (activeOrderId) {
       showToast({
         tone: 'warning',
@@ -330,14 +348,20 @@ export default function MechanicRequestDetailScreen() {
 
       <StickyFooter>
         <Button
-          label={activeOrderId ? 'Selesaikan Order Dulu' : 'Ajukan Diri'}
-          icon="paper-plane-outline"
+          label={
+            isOffline
+              ? 'Butuh Internet'
+              : activeOrderId
+                ? 'Selesaikan Order Dulu'
+                : 'Ajukan Diri'
+          }
+          icon={isOffline ? 'cloud-offline-outline' : 'paper-plane-outline'}
           variant="primary"
           size="cta"
           shape="pill"
-          trailingIcon={activeOrderId ? undefined : 'arrow-forward'}
+          trailingIcon={activeOrderId || isOffline ? undefined : 'arrow-forward'}
           loading={accepting}
-          disabled={activeOrderId != null}
+          disabled={activeOrderId != null || isOffline}
           onPress={openConfirm}
         />
       </StickyFooter>

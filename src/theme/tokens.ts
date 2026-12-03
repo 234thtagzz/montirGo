@@ -137,7 +137,7 @@ const LIGHT_COLORS: ThemeColors = {
   welcomeHaloBg: Palette.sky[50],
   actionDangerBg: Palette.red[700],
   actionDangerFg: Palette.white,
-  actionDangerSubtleBg: Palette.red[50],
+  actionDangerSubtleBg: Palette.red[400],
   actionDangerSubtleFg: Palette.red[700],
   whatsappBg: Palette.whatsapp.light,
   whatsappFg: Palette.white,

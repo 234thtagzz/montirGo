@@ -46,10 +46,15 @@ import { expireStaleAssignments } from '@/features/service-request/assignments';
 import { getQuoteStatusMeta, getStatusMeta } from '@/features/service-request/status';
 import { useRefreshOnForeground } from '@/hooks/use-foreground';
 import { useSessionUser } from '@/hooks/use-session-user';
+import { useNetworkStatus, useOnReconnect } from '@/lib/network';
 import { createRealtimeChannel, subscribeWithResync } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 import { formatIDR } from '@/utils/format';
+
+const OFFLINE_ACCEPT_MESSAGE =
+  'Kamu sedang offline. Notifikasi request tetap masuk, tetapi mengambil request ' +
+  'butuh koneksi internet. Sambungkan lalu coba lagi.';
 
 export default function MechanicDashboardScreen() {
   const { user: sessionUser, loading: sessionLoading } = useSessionUser();
@@ -59,6 +64,7 @@ export default function MechanicDashboardScreen() {
   const { showToast } = useToast();
   const router = useRouter();
   const { unread } = useMechanicAlerts();
+  const { isOffline } = useNetworkStatus();
 
   const [online, setOnline] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -185,6 +191,11 @@ export default function MechanicDashboardScreen() {
     void load();
   });
 
+  // Muat ulang data begitu perangkat kembali online.
+  useOnReconnect(() => {
+    void load();
+  });
+
   const userId = sessionUser?.id;
   useEffect(() => {
     if (!userId) return;
@@ -217,6 +228,14 @@ export default function MechanicDashboardScreen() {
 
   const toggleOnline = async (value: boolean) => {
     if (togglingOnline) return;
+    if (value && isOffline) {
+      showToast({
+        tone: 'warning',
+        title: 'Sedang offline',
+        message: 'Sambungkan internet dulu untuk masuk mode SIAGA menerima order.',
+      });
+      return;
+    }
     setTogglingOnline(true);
     setOnline(value);
     if (value) {
@@ -245,6 +264,14 @@ export default function MechanicDashboardScreen() {
   };
 
   const handleAcceptIncoming = async (orderId: string) => {
+    if (isOffline) {
+      showToast({
+        tone: 'warning',
+        title: 'Sedang offline',
+        message: OFFLINE_ACCEPT_MESSAGE,
+      });
+      return;
+    }
     if (acceptingId) return;
     setAcceptingId(orderId);
     try {
@@ -420,6 +447,7 @@ export default function MechanicDashboardScreen() {
               order={visibleIncoming}
               totalCount={incomingOrders.length}
               accepting={acceptingId === visibleIncoming.id}
+              offline={isOffline}
               onAccept={() => void handleAcceptIncoming(visibleIncoming.id)}
               onSkip={() => setSkippedIds((prev) => [...prev, visibleIncoming.id])}
               onOpenDetail={() => router.push(`/(mechanic)/request/${visibleIncoming.id}`)}
