@@ -13,6 +13,8 @@ interface ScreenHeaderProps {
   subtitle?: string;
   /** Jika false, tombol kembali tidak ditampilkan (mis. layar root). */
   showBack?: boolean;
+  /** Override handler tombol kembali (mis. kembali ke langkah sebelumnya pada flow multi-step). */
+  onBack?: () => void;
   /** Tujuan cadangan saat riwayat navigasi kosong (deep-link / cold start). */
   fallbackHref?: Href;
   /** Latar belakang header (`canvas` default, `surface` untuk halaman detail penuh, `transparent` di atas hero). */
@@ -30,6 +32,7 @@ export function ScreenHeader({
   title,
   subtitle,
   showBack = true,
+  onBack,
   fallbackHref,
   variant = 'canvas',
   showDivider = false,
@@ -42,6 +45,10 @@ export function ScreenHeader({
   const segments = useSegments();
 
   const handleBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
       return;

@@ -13,13 +13,15 @@ Pengendara yang mogok di pinggir jalan sering berada dalam kondisi panik, satu t
      - Bilah status pesanan aktif ringkas di atas (dengan animasi ikon kaca pembesar mengorbit saat `requested`) bila ada order berjalan.
      - Bar aksi *"Kendaraan bermasalah?"* + **Triase Visual 3×2 (`ServiceGrid`)** menggunakan ikon Soft 2.5D (`Ban Bocor`, `Aki & Kelistrikan`, `Mogok / Mesin`, `Butuh Derek`, `Bensin Darurat`, `Servis Ringan`) dengan `garasi` diakses saat sheet ditarik penuh.
    - Pre-warm GPS (`getLastKnownPositionAsync`), daftar Garasi (dengan prioritas Kendaraan Utama), dan tarif biaya panggil dilakukan sejak Beranda dimuat.
-2. **Alur Booking Map-First 3-Tap (`request/new`)**:
-   - Peta interaktif tetap di bagian atas untuk menggeser pin (dengan debounce reverse geocode 500ms); sheet shrink-wrapped di bagian bawah memuat kategori, **3 baris pilihan armada** (`Motor`, `Mobil`, `Derek`), strip 3-kolom (`Kendaraan | Detail | Sinyal Lemah`) dengan `BottomSheet` sekunder, dan sticky CTA `56px` berisi **Biaya Panggil Pasti**.
+2. **Alur Booking 2 Langkah Full-Screen (`request/new`)**:
+   - **Langkah 1 — Pastikan Lokasi (`BookingStepLocation`)**: Peta interaktif penuh di atas (~55–65% layar) dengan pin tengah tetap (debounce reverse geocode 500ms) + panel bawah berisi alamat lengkap terbaca utuh (dengan toggle edit manual inline), input **`Patokan lokasi (opsional)`** yang terpisah dari hasil reverse-geocode, jalur darurat CS (WhatsApp & Telepon), serta `StickyFooter` **`Gunakan Lokasi Ini →`**.
+   - **Langkah 2 — Detail Permintaan (`BookingStepDetails`)**: Layar full-screen scrollable berisi ringkasan lokasi (+ tombol `Ubah` ke Langkah 1), **Jenis Layanan** (6 tile kategori; dibiarkan kosong saat masuk dari tombol umum *"Kendaraan bermasalah? Panggil"*), **Kendaraan** (pilihan Garasi atau **form kendaraan ringkas inline** yang otomatis disimpan ke Garasi saat konfirmasi final), **Armada terkunci sesuai jenis kendaraan** (`Motor` → `Montir Motor | Derek`; `Mobil` → `Montir Mobil | Derek`; `Lainnya` → ketiga opsi), **Keluhan & Gejala wajib** (6 chip gejala umum + kolom keluhan bebas tanpa teks template otomatis), dan **Nomor WhatsApp aktif** terlihat langsung.
+   - **Popup Konfirmasi Ringkasan (`BookingConfirmSheet`)**: Muncul 1x sebelum order dikirim, menampilkan lokasi & patokan, kendaraan & plat nomor, layanan & keluhan, nomor WA, dan **Biaya Panggil Pasti** dengan tombol `Ubah Lagi` dan `Ya, Panggil Montir`. Tombol Back fisik Android di Langkah 2 kembali ke Langkah 1.
 3. **Pelacakan & Pembayaran Terpadu (`orders/[id]`)**:
    - **Mode A (`requested` → `mechanic_assigned` → `mechanic_accepted` → `on_the_way`)**: Pengalaman Peta + `DraggableSheet` dengan **`LiveJourneyStepper`** 4 langkah (`Cari → Menuju → Perbaikan → Selesai`, animasi *Traveling Sweep*, ikon status `journey-searching` / `journey-ready`), konfirmasi montir 5 menit, badge plat nomor berkontras tinggi, split Call/WhatsApp, serta sinkronisasi **Live Order Notification (Tahap A)** via 3 channel Android (anti-cooldown Android 15).
    - **Mode B (`arrived` → `payment` → `paid` / `cancelled`)**: Transisi otomatis ke halaman full-screen bersih untuk fokus pada Digital Approval, pembayaran QRIS/Tunai (`ListRow` `pay-qris` / `pay-cash`), struk, dan ulasan dengan quick-tag ikon Soft 2.5D.
 4. **Kesiapan Sinyal Lemah & Offline**:
-   - Draf form permintaan disimpan otomatis di `AsyncStorage` per user dengan TTL 2 jam.
+   - Draf form permintaan (v2) disimpan otomatis di `AsyncStorage` per user dengan TTL 2 jam.
    - Leaflet 1.9.4 dibundel lokal (tanpa CDN eksternal) serta fallback input alamat manual dan jalur bantuan langsung CS via WhatsApp / telepon `tel:`.
 
 ---

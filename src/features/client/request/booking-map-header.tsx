@@ -16,7 +16,10 @@ import {
 } from '@/components/ui/floating-map-controls';
 import { Ionicons } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
-import { buildPinPickerMapHtml, getMapThemeTokens } from '@/features/mechanic/components/trip/trip-map-html';
+import {
+  buildPinPickerMapHtml,
+  getMapThemeTokens,
+} from '@/features/mechanic/components/trip/trip-map-html';
 import { useAppTheme, useThemedStyles, type AppTheme } from '@/theme';
 
 const DEFAULT_COORDS = { lat: -6.2, lng: 106.816666 };
@@ -30,32 +33,30 @@ interface PinMapMessage {
 
 export interface BookingMapHeaderProps {
   coords: { lat: number; lng: number } | null;
-  address: string;
   locating: boolean;
   geocoding: boolean;
   locationError: string | null;
   mapSyncNonce: number;
   onBack: () => void;
-  onPressLocationPill: () => void;
   onRecenterGps: () => void;
   onMapCenterChange: (coords: { lat: number; lng: number }) => void;
+  onPressFallbackAction?: () => void;
 }
 
 /**
- * Header peta interaktif Map-First untuk layar pemesanan client.
+ * Kanvas peta interaktif penuh untuk Langkah 1 pemesanan client.
  * Pin tetap di tengah layar; saat peta digeser, koordinat & alamat terbarukan otomatis.
  */
 export function BookingMapHeader({
   coords,
-  address,
   locating,
   geocoding,
   locationError,
   mapSyncNonce,
   onBack,
-  onPressLocationPill,
   onRecenterGps,
   onMapCenterChange,
+  onPressFallbackAction,
 }: BookingMapHeaderProps) {
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -135,19 +136,13 @@ export function BookingMapHeader({
     [onMapCenterChange],
   );
 
-  const pillLabel = locating
-    ? 'Mencari lokasi GPS…'
+  const statusSublabel = locating
+    ? 'Mencari posisi GPS…'
     : geocoding
       ? 'Memperbarui alamat…'
-      : address.trim()
-        ? address.trim()
-        : coords
-          ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-          : 'Geser peta atau aktifkan GPS';
-
-  const pillSublabel = locationError
-    ? 'Tap untuk isi alamat / bantuan CS'
-    : 'Geser peta untuk atur pin';
+      : locationError
+        ? 'GPS terkendala · isi patokan di bawah'
+        : 'Geser peta untuk atur pin';
 
   const showFallback = Platform.OS === 'web' || failed;
 
@@ -155,7 +150,7 @@ export function BookingMapHeader({
     <View style={styles.container}>
       {showFallback ? (
         <View style={styles.fallback}>
-          <Ionicons name="map-outline" size={28} color={theme.colors.textBrand} />
+          <Ionicons name="map-outline" size={32} color={theme.colors.textBrand} />
           <AppText variant="label" tone="primary" align="center">
             {Platform.OS === 'web'
               ? 'Peta geser pin tersedia di perangkat mobile'
@@ -164,15 +159,17 @@ export function BookingMapHeader({
           <AppText variant="caption" tone="secondary" align="center">
             {coords
               ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-              : 'Isi patokan alamat atau hubungi CS jika sinyal lemah.'}
+              : 'Isi alamat & patokan di bawah atau hubungi CS jika sinyal lemah.'}
           </AppText>
-          <Button
-            label="Isi Alamat / Bantuan CS"
-            variant="outlineBrand"
-            size="compact"
-            shape="pill"
-            onPress={onPressLocationPill}
-          />
+          {onPressFallbackAction ? (
+            <Button
+              label="Isi Alamat Manual"
+              variant="outlineBrand"
+              size="compact"
+              shape="pill"
+              onPress={onPressFallbackAction}
+            />
+          ) : null}
         </View>
       ) : (
         <>
@@ -219,11 +216,9 @@ export function BookingMapHeader({
         topCenter={
           <FloatingMapPill
             icon={locationError ? 'warning-outline' : 'location'}
-            label={pillLabel}
-            sublabel={pillSublabel}
-            trailingIcon="create-outline"
-            accessibilityLabel="Ubah alamat atau patokan lokasi"
-            onPress={onPressLocationPill}
+            label="Langkah 1 dari 2"
+            sublabel={statusSublabel}
+            accessibilityLabel={`Langkah 1 dari 2: ${statusSublabel}`}
           />
         }
         bottomOffset={theme.spacing.xl + theme.spacing.sm}
@@ -242,7 +237,7 @@ export function BookingMapHeader({
 const createStyles = (theme: AppTheme) => ({
   container: {
     flex: 1,
-    minHeight: 220,
+    minHeight: 260,
     position: 'relative' as const,
     backgroundColor: theme.colors.bgCanvas,
     overflow: 'hidden' as const,

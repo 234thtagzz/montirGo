@@ -315,12 +315,7 @@ export default function ClientHomeScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Kendaraan bermasalah? Panggil montir"
-            onPress={() =>
-              router.push({
-                pathname: '/(client)/request/new',
-                params: { category: 'montir' },
-              })
-            }
+            onPress={() => router.push('/(client)/request/new')}
             style={({ pressed }) => [styles.actionBar, pressed && styles.actionBarPressed]}
           >
             <View style={styles.actionSearchIcon}>
@@ -371,7 +366,7 @@ export default function ClientHomeScreen() {
                 onPressVehicle={(vehicle) =>
                   router.push({
                     pathname: '/(client)/request/new',
-                    params: { category: 'montir', vehicleId: vehicle.id },
+                    params: { vehicleId: vehicle.id },
                   })
                 }
                 onPressAdd={() => router.push('/(client)/vehicles/new')}
