@@ -138,7 +138,7 @@ export default function MyRequestsScreen() {
     router.push({
       pathname: '/(client)/request/new',
       params: {
-        category: order.callout_fee_tier === 'derek' ? 'derek' : 'montir',
+        ...(order.callout_fee_tier === 'derek' ? { category: 'derek' } : {}),
         tier: order.callout_fee_tier,
         ...(order.vehicle_id ? { vehicleId: order.vehicle_id } : {}),
       },
@@ -187,11 +187,7 @@ export default function MyRequestsScreen() {
                 actionLabel={filter === 'all' ? 'Panggil Montir' : undefined}
                 onPressAction={
                   filter === 'all'
-                    ? () =>
-                        router.push({
-                          pathname: '/(client)/request/new',
-                          params: { category: 'montir' },
-                        })
+                    ? () => router.push('/(client)/request/new')
                     : undefined
                 }
               />

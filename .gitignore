@@ -52,6 +52,7 @@ example
 
 #skills ai agents
 .agents/
+docs/superpowers
 
 # local UI/UX reference screenshots
 docs/design/references/

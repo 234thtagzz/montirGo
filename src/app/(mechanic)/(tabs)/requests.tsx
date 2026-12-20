@@ -41,7 +41,7 @@ export default function MechanicRequestsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -51,9 +51,14 @@ export default function MechanicRequestsScreen() {
       ]);
       setOrders(rows);
       setActiveOrderId(activeId);
-      setError(false);
-    } catch {
-      setError(true);
+      setErrorMessage(null);
+    } catch (e) {
+      const raw = e instanceof Error ? e.message.trim() : '';
+      setErrorMessage(
+        raw && !/network request failed|failed to fetch/i.test(raw)
+          ? raw
+          : 'Data gagal dimuat. Periksa koneksi lalu coba lagi.',
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -193,7 +198,7 @@ export default function MechanicRequestsScreen() {
         </Pressable>
       ) : null}
 
-      {!error && orders.length > 0 ? (
+      {!errorMessage && orders.length > 0 ? (
         <View style={styles.listHeader}>
           <AppText variant="overline" tone="muted">
             TERBUKA
@@ -212,8 +217,8 @@ export default function MechanicRequestsScreen() {
     </View>
   );
 
-  const emptyContent = error ? (
-    <ErrorState onRetry={() => void load()} />
+  const emptyContent = errorMessage ? (
+    <ErrorState message={errorMessage} onRetry={() => void load()} />
   ) : (
     <EmptyState
       icon="flash-outline"
@@ -238,7 +243,7 @@ export default function MechanicRequestsScreen() {
       />
 
       <FlatList
-        data={error ? [] : orders}
+        data={errorMessage ? [] : orders}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
